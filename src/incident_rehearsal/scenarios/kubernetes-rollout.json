@@ -1,0 +1,188 @@
+{
+  "id": "kubernetes-rollout",
+  "title": "A rollout with healthy old replicas",
+  "duration": 24,
+  "briefing": "A synthetic Kubernetes-style rollout leaves new replicas unready while old replicas still serve checkout. Choose a bounded correction using a verified revision and customer checks.",
+  "learning_objective": "Separate rollout readiness from customer recovery and verify revision compatibility before rolling back.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "After revision 42, ready replicas fall from six to three and checkout errors reach 14%.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 86
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "The new containers are running but their readiness checks fail. Running is not equivalent to ready.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Synthetic rollout logs show a bad endpoint environment value in revision 42. The three old revision-41 replicas still pass customer checks.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "Synthetic pod-template diff (revision 41 -> 42)\n- CHECKOUT_ENDPOINT=verified-checkout\n+ CHECKOUT_ENDPOINT=retired-checkout"
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "The previous pod template is recorded and schema-compatible. The service owner approved restoring revision 41 while preserving the healthy replicas.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nThe previous pod template is recorded and schema-compatible. The service owner approved restoring revision 41 while preserving the healthy replicas."
+    }
+  ],
+  "actions": [
+    {
+      "id": "scale-rollout",
+      "label": "Scale revision 42 to twenty replicas",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 3,
+          "text": "More containers run the same bad environment value. Readiness stays low and dependency connection attempts rise.",
+          "health": "degraded",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "rollback-revision",
+      "label": "Restore the verified prior rollout revision",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The previous template restore is requested; readiness alone will not establish checkout recovery.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Revision 41 has six ready replicas and the bad environment value is absent from their synthetic configuration.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent checkout and reconciliation probes pass across all restored replicas.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "rollback-revision",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Separate rollout readiness from customer recovery and verify revision compatibility before rolling back. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "beginner",
+  "categories": [
+    "kubernetes",
+    "deployment"
+  ],
+  "estimated_minutes": 25,
+  "references": [
+    "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"
+  ],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer probes",
+      "Service route",
+      "Old replica cohort",
+      "New replica cohort"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Separate rollout readiness from customer recovery and verify revision compatibility before rolling back.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo kubernetes-rollout; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

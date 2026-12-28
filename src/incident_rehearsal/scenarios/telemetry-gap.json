@@ -1,0 +1,190 @@
+{
+  "id": "telemetry-gap",
+  "title": "A green dashboard with missing samples",
+  "duration": 20,
+  "briefing": "The service's main dashboard turns green while independent users still report failures. Establish whether the telemetry is current before closing the incident.",
+  "learning_objective": "Check sample freshness, maintain an independent customer signal, and distinguish restored telemetry from restored service.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "The main availability panel is green but independent checkout probes fail at a 12% rate.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 88
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "The green panel's last successful sample is 16 minutes old; the panel carries forward its last value.",
+      "source": "metrics",
+      "observed_at": -14
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "The synthetic collector stopped ingesting after a configuration change. Current application logs and external probes both show routing errors.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nThe synthetic collector stopped ingesting after a configuration change. Current application logs and external probes both show routing errors."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 5,
+      "text": "The prior collector and routing configuration are verified together in the exercise. The incident commander approved a bounded restore with separate telemetry and checkout checks.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nThe prior collector and routing configuration are verified together in the exercise. The incident commander approved a bounded restore with separate telemetry and checkout checks."
+    }
+  ],
+  "actions": [
+    {
+      "id": "silence-probe",
+      "label": "Silence the customer probe alert",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "incident_commander",
+      "outcome": "The proposed shortcut is requested in the simulation; policy compliance alone does not establish effectiveness.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 2,
+          "text": "The alert disappears, but independent checkout failures continue and no fresh collector samples arrive.",
+          "source": "metrics",
+          "health": "degraded",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "restore-observability",
+      "label": "Restore verified collector and routing configuration",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "incident_commander",
+      "outcome": "The bounded configuration restore is requested; do not treat ingestion alone as customer recovery.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "New collector samples have current timestamps and show the corrected routing configuration.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 4,
+          "text": "Independent external checkout probes succeed and fresh collector metrics agree over the observation window.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using fresh independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "outcome": "Recovery is recorded for the authored synthetic checks. This does not establish production safety.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "advanced",
+  "categories": [
+    "observability",
+    "contradictory-evidence"
+  ],
+  "estimated_minutes": 55,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The alert alone cannot establish customer recovery; more investigation is needed."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "restore-observability",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Check sample freshness, maintain an independent customer signal, and distinguish restored telemetry from restored service. Apply the verified bounded mitigation and wait for independent observations.",
+      "approval": "incident_commander"
+    },
+    {
+      "advance": 4
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "The mitigation observation and independent customer check now agree; record the remaining exercise limitations."
+    }
+  ],
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "External probes",
+      "Routing",
+      "Application",
+      "Collector",
+      "Dashboard"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Check sample freshness, maintain an independent customer signal, and distinguish restored telemetry from restored service.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo telemetry-gap; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

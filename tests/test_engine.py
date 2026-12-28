@@ -8,7 +8,7 @@ from incident_rehearsal.engine import RehearsalError, Session, load_scenario, sc
 
 
 def test_all_scenarios_have_complete_deterministic_demo():
-    assert len(scenario_ids()) == 3
+    assert len(scenario_ids()) >= 15
     for sid in scenario_ids():
         assert demo(sid) == demo(sid)
         report = demo(sid)
@@ -65,6 +65,38 @@ def test_branch_effect_released_at_scheduled_minute_and_only_once():
     assert "rollback-verified" not in {e["id"] for e in session.state()["evidence"]}
     with pytest.raises(RehearsalError, match="already executed"):
         session.decide("rollback-api", ["db-latency", "rollback-ready"], "Try to repeat the rollback.", "service_owner")
+
+
+@pytest.mark.parametrize("decision_minute, observed_ids, pending", [
+    (15, {"rollback-metrics", "rollback-verified"}, 0),
+    (18, {"rollback-metrics"}, 1),
+    (19, set(), 2),
+    (20, set(), 2),
+])
+def test_late_actions_preserve_effect_delays_at_duration_boundary(decision_minute, observed_ids, pending):
+    session = Session(load_scenario("kafka-lag"))
+    session.advance(decision_minute)
+    decision = session.decide("rollback-api", ["db-latency", "rollback-ready"],
+                              "Restore the compatible prior version and wait for verification.", "service_owner")
+    if decision_minute < 20:
+        session.advance(20 - decision_minute)
+    effect_ids = {"rollback-metrics", "rollback-verified"}
+    observed = {e["id"]: e["at"] for e in session.state()["evidence"] if e["id"] in effect_ids}
+    assert set(observed) == observed_ids
+    for effect_id, delay in (("rollback-metrics", 2), ("rollback-verified", 5)):
+        if effect_id in observed:
+            assert observed[effect_id] == decision_minute + delay
+        else:
+            with pytest.raises(RehearsalError, match="unreleased"):
+                session.decide("declare-recovery", [effect_id], "Recovery still needs fresh verification.")
+    assert session.state()["decisions"] == [decision]
+    report = session.finish()
+    assert report["pending_effects"] == pending
+    assert report["decisions"] == [decision]
+    for effect in load_scenario("kafka-lag")["actions"][1]["effects"]:
+        if effect["id"] not in observed_ids:
+            assert effect["id"] not in json.dumps(report)
+            assert effect["text"] not in json.dumps(report)
 
 
 def test_finished_session_rejects_all_mutations_and_export_does_not_reveal_future():

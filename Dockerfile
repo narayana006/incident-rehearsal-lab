@@ -1,5 +1,5 @@
 FROM python:3.13-slim
-ARG VERSION=0.1.0
+ARG VERSION=0.2.0
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/narayana006/incident-rehearsal-lab" \
       org.opencontainers.image.title="Incident Rehearsal Lab" \

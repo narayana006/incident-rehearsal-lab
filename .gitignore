@@ -6,3 +6,5 @@ dist/
 build/
 *.pyc
 debrief.json
+site/
+*.session.json

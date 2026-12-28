@@ -1,0 +1,186 @@
+{
+  "id": "payment-reconciliation",
+  "title": "Timeouts do not mean payments failed",
+  "duration": 24,
+  "briefing": "A synthetic payment gateway times out after accepting some requests. Reconcile pending payment records before retrying or declaring recovery.",
+  "learning_objective": "Separate timeout responses from payment state and require reconciliation plus independent order checks.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Payment responses time out for 8% of requests. Some affected customers report a charge but no completed order.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 92
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "Gateway latency has returned to normal. That does not resolve the pending records created during the timeout window.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Synthetic processor records show accepted transaction IDs for part of the pending set; the order ledger has not recorded their acknowledgements.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nSynthetic processor records show accepted transaction IDs for part of the pending set; the order ledger has not recorded their acknowledgements."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "A dry-run reconciliation maps each pending request to its original transaction ID. The service owner approved bounded reconciliation using existing IDs; unknown records remain held for review.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nA dry-run reconciliation maps each pending request to its original transaction ID. The service owner approved bounded reconciliation using existing IDs; unknown records remain held for review."
+    }
+  ],
+  "actions": [
+    {
+      "id": "retry-all-payments",
+      "label": "Retry every timed-out payment with a new transaction ID",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 3,
+          "text": "The simulation records duplicate charges for already accepted transactions; faster response times do not reconcile orders.",
+          "health": "degraded",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "reconcile-pending",
+      "label": "Reconcile the bounded pending set using original transaction IDs",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The bounded reconciliation is requested; unresolved records remain held rather than retried blindly.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "The exercise ledger matches processor state for the identified pending set; no new transaction IDs or duplicate charges were created.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent order-to-payment reconciliation and synthetic customer receipts agree; all pending records are resolved or explicitly held for review.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "reconcile-pending",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Separate timeout responses from payment state and require reconciliation plus independent order checks. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "advanced",
+  "categories": [
+    "payments",
+    "consistency"
+  ],
+  "estimated_minutes": 55,
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer receipts",
+      "Order ledger",
+      "Payment gateway",
+      "Processor ledger"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Separate timeout responses from payment state and require reconciliation plus independent order checks.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo payment-reconciliation; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

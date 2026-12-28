@@ -1,0 +1,192 @@
+{
+  "id": "dns-cutover",
+  "title": "A split DNS cutover",
+  "duration": 20,
+  "briefing": "After a checkout DNS change, some synthetic clients reach the new endpoint while others time out. Plan a bounded correction without assuming every resolver has the same view.",
+  "learning_objective": "Correlate resolver views with endpoint readiness and verify recovery across independent client cohorts.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Checkout errors rose to 18% immediately after a DNS cutover; the service process is healthy.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 82
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "One workstation resolves the new address and succeeds. This probe does not represent the failing client cohorts.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Synthetic resolver samples show two cohorts. The new endpoint refuses requests from the older client cohort; the previous endpoint passes both cohorts.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nSynthetic resolver samples show two cohorts. The new endpoint refuses requests from the older client cohort; the previous endpoint passes both cohorts."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 5,
+      "text": "The previous DNS record is saved. The exercise owner has checked the previous endpoint and approved a bounded record restore; cached answers may persist.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nThe previous DNS record is saved. The exercise owner has checked the previous endpoint and approved a bounded record restore; cached answers may persist."
+    }
+  ],
+  "actions": [
+    {
+      "id": "restart-instances",
+      "label": "Restart every checkout instance",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The proposed shortcut is requested in the simulation; policy compliance alone does not establish effectiveness.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 2,
+          "text": "All instances restarted; resolver cohorts still disagree and the synthetic failure rate remains 18%.",
+          "source": "metrics",
+          "health": "degraded",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "restore-record",
+      "label": "Restore the verified prior DNS record",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The record restore is requested. Wait for resolver cohorts and customer probes before declaring recovery.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Resolver cohort samples now return the verified prior endpoint. Both old and new client configurations connect.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 4,
+          "text": "Independent checkout probes from both client cohorts succeed; request errors match the baseline.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using fresh independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "outcome": "Recovery is recorded for the authored synthetic checks. This does not establish production safety.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "intermediate",
+  "categories": [
+    "dns",
+    "networking"
+  ],
+  "estimated_minutes": 40,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The alert alone cannot establish customer recovery; more investigation is needed."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "restore-record",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Correlate resolver views with endpoint readiness and verify recovery across independent client cohorts. Apply the verified bounded mitigation and wait for independent observations.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 4
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "The mitigation observation and independent customer check now agree; record the remaining exercise limitations."
+    }
+  ],
+  "references": [
+    "https://www.rfc-editor.org/rfc/rfc1034"
+  ],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Client cohort A",
+      "Client cohort B",
+      "DNS resolvers",
+      "Prior endpoint",
+      "New endpoint"
+    ],
+    "edges": [
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Correlate resolver views with endpoint readiness and verify recovery across independent client cohorts.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo dns-cutover; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

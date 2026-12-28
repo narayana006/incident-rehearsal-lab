@@ -11,8 +11,8 @@ from incident_rehearsal.server import create_server
 
 
 @contextmanager
-def running():
-    with create_server("kafka-lag") as server:
+def running(**kwargs):
+    with create_server("kafka-lag", **kwargs) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -35,7 +35,7 @@ def request(server, method, path, body=None, headers=None):
 def authorized(server):
     status, headers, html = request(server, "GET", "/")
     assert status == 200
-    token = re.search(rb'const token="([^"]+)"', html).group(1).decode()
+    token = re.search(rb'const token\s*=\s*"([^"]+)"', html).group(1).decode()
     return {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.server_port}",
             "X-Rehearsal-Token": token}
 
@@ -69,6 +69,33 @@ def test_mutations_require_both_same_origin_and_token():
         assert post(server, "/api/advance", {"minutes": 1}, good)[0] == 200
 
 
+def test_late_rollback_cannot_expose_or_cite_recovery_before_its_delay():
+    with running() as server:
+        headers = authorized(server)
+        assert post(server, "/api/advance", {"minutes": 18}, headers)[0] == 200
+        status, decision = post(server, "/api/decide", {
+            "action_id": "rollback-api", "evidence_ids": ["db-latency", "rollback-ready"],
+            "rationale": "Restore the compatible version and verify recovery after the delay.",
+            "approval": "service_owner",
+        }, headers)
+        assert status == 200 and decision["executed"]
+        status, state = post(server, "/api/advance", {"minutes": 2}, headers)
+        assert status == 200
+        assert "rollback-metrics" in {e["id"] for e in state["evidence"]}
+        assert "rollback-verified" not in json.dumps(state)
+        status, error = post(server, "/api/decide", {
+            "action_id": "declare-recovery", "evidence_ids": ["rollback-verified"],
+            "rationale": "A recovery declaration must wait for verification.",
+        }, headers)
+        assert status == 400 and "unreleased" in error["error"]
+        status, report = post(server, "/api/finish", {}, headers)
+        assert status == 200 and report["pending_effects"] == 1
+        assert report["decisions"] == [decision]
+        status, _, body = request(server, "GET", "/api/export")
+        assert status == 200 and json.loads(body) == report
+        assert b"rollback-verified" not in body
+
+
 def test_request_and_lifecycle_boundaries():
     with running() as server:
         headers = authorized(server)
@@ -93,6 +120,37 @@ def test_only_literal_loopback_can_bind():
     for host in ("0.0.0.0", "localhost", "::", "192.168.1.1"):
         with pytest.raises(RehearsalError, match="loopback"):
             create_server("kafka-lag", host)
+
+
+def test_readable_exports_are_locked_until_finish_and_catalog_hides_keys():
+    with running() as server:
+        headers = authorized(server)
+        for format in ("json", "csv", "html", "md"):
+            assert request(server, "GET", "/api/export." + format)[0] == 409
+        status, _, body = request(server, "GET", "/api/catalog")
+        catalog = json.loads(body)
+        assert status == 200 and len(catalog) >= 15
+        assert all(set(s) == {"id", "title", "difficulty", "categories", "estimated_minutes", "learning_objective"} for s in catalog)
+        assert post(server, "/api/finish", {}, headers)[0] == 200
+        for format, content_type in (("json", "application/json"), ("csv", "text/csv"),
+                                     ("html", "text/html"), ("md", "text/markdown")):
+            status, response_headers, body = request(server, "GET", "/api/export." + format)
+            assert status == 200 and response_headers["Content-Type"].startswith(content_type)
+            assert b"rollback-verified" not in body
+
+
+def test_opt_in_session_file_resumes_and_preserves_finished_lock(tmp_path):
+    path = tmp_path / "session.json"
+    with running(session_path=path) as server:
+        assert post(server, "/api/advance", {"minutes": 5}, authorized(server))[0] == 200
+    assert path.exists()
+    with running(session_path=path) as server:
+        status, _, body = request(server, "GET", "/api/state")
+        assert status == 200 and json.loads(body)["minute"] == 5
+        assert post(server, "/api/finish", {}, authorized(server))[0] == 200
+    with running(session_path=path) as server:
+        assert json.loads(request(server, "GET", "/api/state")[2])["finished"]
+        assert post(server, "/api/advance", {"minutes": 1}, authorized(server))[0] == 400
 
 
 @pytest.mark.parametrize("length,status", [("²", 411), ("9" * 5000, 413), ("-1", 411)])

@@ -1,0 +1,186 @@
+{
+  "id": "cascading-failure",
+  "title": "A slow dependency consumes the request fleet",
+  "duration": 24,
+  "briefing": "A synthetic recommendation dependency slows down and exhausts checkout workers. Contain the dependency's blast radius while preserving core checkout.",
+  "learning_objective": "Identify retry and concurrency amplification, isolate the failing optional path, and verify core service plus bounded dependency load.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Checkout success drops to 70% while an optional recommendation service becomes slow.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 70
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "Original customer demand is stable, but downstream retry attempts triple and checkout worker queues grow.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Traces show optional recommendation calls occupying the shared checkout worker budget. Core payment and order dependencies remain healthy.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nTraces show optional recommendation calls occupying the shared checkout worker budget. Core payment and order dependencies remain healthy."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "The incident commander approved a tested fallback for recommendations and a bounded concurrency cap for its calls. Core checkout remains enabled and the dependency still receives a small probe budget.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nThe incident commander approved a tested fallback for recommendations and a bounded concurrency cap for its calls. Core checkout remains enabled and the dependency still receives a small probe budget."
+    }
+  ],
+  "actions": [
+    {
+      "id": "increase-concurrency",
+      "label": "Increase retries and shared worker concurrency",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "incident_commander",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 3,
+          "text": "Recommendation attempts and shared queue age rise further; core checkout loses more workers despite unchanged customer demand.",
+          "health": "degraded",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "isolate-optional-path",
+      "label": "Enable the verified fallback and isolate optional-call concurrency",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "incident_commander",
+      "outcome": "The bounded fallback and concurrency isolation are requested; verify core checkout and dependency pressure independently.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Optional calls stay within their small budget and core checkout worker queues drain.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent core checkout probes succeed while recommendation dependency traffic remains bounded; the degraded optional feature is explicitly disclosed.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "isolate-optional-path",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Identify retry and concurrency amplification, isolate the failing optional path, and verify core service plus bounded dependency load. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "incident_commander"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "advanced",
+  "categories": [
+    "microservices",
+    "concurrency"
+  ],
+  "estimated_minutes": 55,
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customers",
+      "Checkout workers",
+      "Recommendations",
+      "Payment and orders"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Identify retry and concurrency amplification, isolate the failing optional path, and verify core service plus bounded dependency load.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo cascading-failure; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

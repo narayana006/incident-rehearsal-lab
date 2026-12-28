@@ -1,16 +1,182 @@
 {
-  "id":"stale-recovery", "title":"The dashboard is green, but is it fresh?", "duration":20,
-  "briefing":"A payments dashboard turned green after a configuration change. Decide whether recovery is real. Evidence timestamps and independent customer checks matter.",
-  "learning_objective":"Check telemetry freshness and independent customer signals before trusting apparent recovery.",
-  "evidence":[
-    {"id":"green-dashboard","at":0,"text":"Payments error dashboard displays 0.1% errors. The snapshot was generated 18 minutes ago; the incident started 12 minutes ago."},
-    {"id":"telemetry-gap","at":2,"text":"Metrics ingestion stopped 18 minutes ago. The dashboard continues rendering its last cached point."},
-    {"id":"customer-probe","at":3,"text":"Independent synthetic checkout probe: 24% failures over the most recent minute. Three support tickets report current payment failures."},
-    {"id":"config-diff","at":5,"text":"Change pay-routing-62 sent requests to a retired upstream. Service owner verified previous config pay-routing-61 and approved a simulated restore."}
+  "id": "stale-recovery",
+  "title": "The dashboard is green, but is it fresh?",
+  "duration": 20,
+  "briefing": "A payments dashboard turned green after a configuration change. Decide whether recovery is real. Evidence timestamps and independent customer checks matter.",
+  "learning_objective": "Check telemetry freshness and independent customer signals before trusting apparent recovery.",
+  "evidence": [
+    {
+      "id": "green-dashboard",
+      "at": 0,
+      "text": "Payments error dashboard displays 0.1% errors. The snapshot was generated 18 minutes ago; the incident started 12 minutes ago.",
+      "source": "alert",
+      "observed_at": -18,
+      "metrics": {
+        "customer_success_percent": 99.9
+      }
+    },
+    {
+      "id": "telemetry-gap",
+      "at": 2,
+      "text": "Metrics ingestion stopped 18 minutes ago. The dashboard continues rendering its last cached point.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "customer-probe",
+      "at": 3,
+      "text": "Independent synthetic checkout probe: 24% failures over the most recent minute. Three support tickets report current payment failures.",
+      "source": "logs",
+      "observed_at": 3,
+      "details": "[synthetic m03] observation_id=customer-probe\nIndependent synthetic checkout probe: 24% failures over the most recent minute. Three support tickets report current payment failures."
+    },
+    {
+      "id": "config-diff",
+      "at": 5,
+      "text": "Change pay-routing-62 sent requests to a retired upstream. Service owner verified previous config pay-routing-61 and approved a simulated restore.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nChange pay-routing-62 sent requests to a retired upstream. Service owner verified previous config pay-routing-61 and approved a simulated restore."
+    }
   ],
-  "actions":[
-    {"id":"restore-route","label":"Restore the verified previous payment route","requires":["customer-probe","config-diff"],"approval":"service_owner","outcome":"Verified route restoration requested in the simulation; a green cached dashboard remains insufficient.","effects":[{"id":"fresh-probe","after":3,"text":"Independent probe now succeeds on 99.9% of checkouts over 3 minutes. Payment reconciliation shows no new mismatch."}]},
-    {"id":"restore-telemetry","label":"Restart the synthetic telemetry pipeline","requires":["telemetry-gap"],"outcome":"Telemetry pipeline restart simulated; observe a fresh sample before using it.","effects":[{"id":"fresh-metrics","after":2,"text":"Metrics pipeline publishes a point generated at the current simulation minute. Its source timestamp and ingestion heartbeat are both current."}]},
-    {"id":"declare-recovery","label":"Declare verified customer recovery","requires":["fresh-probe","fresh-metrics"],"outcome":"Recovery recorded with fresh independent customer and telemetry evidence.","effects":[]}
-  ]
+  "actions": [
+    {
+      "id": "restore-route",
+      "label": "Restore the verified previous payment route",
+      "requires": [
+        "customer-probe",
+        "config-diff"
+      ],
+      "approval": "service_owner",
+      "outcome": "Verified route restoration requested in the simulation; a green cached dashboard remains insufficient.",
+      "effects": [
+        {
+          "id": "fresh-probe",
+          "after": 3,
+          "text": "Independent probe now succeeds on 99.9% of checkouts over 3 minutes. Payment reconciliation shows no new mismatch.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "restore-telemetry",
+      "label": "Restart the synthetic telemetry pipeline",
+      "requires": [
+        "telemetry-gap"
+      ],
+      "outcome": "Telemetry pipeline restart simulated; observe a fresh sample before using it.",
+      "effects": [
+        {
+          "id": "fresh-metrics",
+          "after": 2,
+          "text": "Metrics pipeline publishes a point generated at the current simulation minute. Its source timestamp and ingestion heartbeat are both current.",
+          "source": "metrics",
+          "health": "unchanged"
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare verified customer recovery",
+      "requires": [
+        "fresh-probe",
+        "fresh-metrics"
+      ],
+      "outcome": "Recovery recorded with fresh independent customer and telemetry evidence.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "beginner",
+  "categories": [
+    "observability",
+    "freshness"
+  ],
+  "estimated_minutes": 25,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "green-dashboard"
+      ],
+      "rationale": "The green chart alone does not establish freshness; wait for independent checks."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "restore-route",
+      "evidence_ids": [
+        "customer-probe",
+        "config-diff"
+      ],
+      "rationale": "Current failures and the verified routing diff support a bounded restore.",
+      "approval": "service_owner"
+    },
+    {
+      "action_id": "restore-telemetry",
+      "evidence_ids": [
+        "telemetry-gap"
+      ],
+      "rationale": "The ingestion gap explains the stale dashboard; restore fresh measurements."
+    },
+    {
+      "advance": 3
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "fresh-probe",
+        "fresh-metrics"
+      ],
+      "rationale": "Fresh independent probes and current metrics support recovery."
+    }
+  ],
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer probes",
+      "Checkout route",
+      "Application",
+      "Telemetry collector",
+      "Dashboard"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Check telemetry freshness and independent customer signals before trusting apparent recovery.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo stale-recovery; reference paths are examples, not exclusive ideal incident reasoning."
+  }
 }
