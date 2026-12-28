@@ -1,9 +1,8 @@
 .git
 .venv
-__pycache__
 .pytest_cache
+__pycache__
 dist
 build
-*.egg-info
-*.json
-!src/incident_rehearsal/scenarios/*.json
+site
+*.session.json

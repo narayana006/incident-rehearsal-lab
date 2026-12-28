@@ -1,16 +1,172 @@
 {
-  "id":"capacity-quota", "title":"Quota is not regional capacity", "duration":20,
-  "briefing":"A compute scale-out request failed during a traffic surge. Determine whether an account quota or regional capacity is the limiting condition. Every change is simulated.",
-  "learning_objective":"Use the actual provider error and application constraints before choosing a quota increase or regional move.",
-  "evidence":[
-    {"id":"scale-failed","at":0,"text":"Provisioning 20 new workers failed. Existing workers are healthy but queue age is increasing."},
-    {"id":"provider-error","at":2,"text":"Synthetic provider response: InsufficientInstanceCapacity in region-a, zone-1. No account-limit error was returned."},
-    {"id":"quota-headroom","at":3,"text":"Regional vCPU quota: 640 allowed, 320 used. Requested change needs 80 vCPUs. Quota headroom is 320."},
-    {"id":"secondary-readiness","at":5,"text":"Region-b has available workers and a tested traffic route. Replication lag is 25 seconds; data policy allows this region. The incident commander accepts a 60-second recovery point objective."}
+  "id": "capacity-quota",
+  "title": "Quota is not regional capacity",
+  "duration": 20,
+  "briefing": "A compute scale-out request failed during a traffic surge. Determine whether an account quota or regional capacity is the limiting condition. Every change is simulated.",
+  "learning_objective": "Use the actual provider error and application constraints before choosing a quota increase or regional move.",
+  "evidence": [
+    {
+      "id": "scale-failed",
+      "at": 0,
+      "text": "Provisioning 20 new workers failed. Existing workers are healthy but queue age is increasing.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "provider-error",
+      "at": 2,
+      "text": "Synthetic provider response: InsufficientInstanceCapacity in region-a, zone-1. No account-limit error was returned.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "quota-headroom",
+      "at": 3,
+      "text": "Regional vCPU quota: 640 allowed, 320 used. Requested change needs 80 vCPUs. Quota headroom is 320.",
+      "source": "logs",
+      "observed_at": 3,
+      "details": "[synthetic m03] observation_id=quota-headroom\nRegional vCPU quota: 640 allowed, 320 used. Requested change needs 80 vCPUs. Quota headroom is 320."
+    },
+    {
+      "id": "secondary-readiness",
+      "at": 5,
+      "text": "Region-b has available workers and a tested traffic route. Replication lag is 25 seconds; data policy allows this region. The incident commander accepts a 60-second recovery point objective.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nRegion-b has available workers and a tested traffic route. Replication lag is 25 seconds; data policy allows this region. The incident commander accepts a 60-second recovery point objective."
+    }
   ],
-  "actions":[
-    {"id":"raise-quota","label":"Request an account quota increase","requires":["quota-headroom"],"outcome":"Quota request recorded. This branch illustrates a supported observation leading to an ineffective mitigation.","effects":[{"id":"quota-result","after":3,"text":"Quota increased in the simulation. Region-a zone-1 still returns InsufficientInstanceCapacity; queue age continues to rise."}]},
-    {"id":"failover","label":"Shift 25% of traffic to region-b","requires":["provider-error","quota-headroom","secondary-readiness"],"approval":"incident_commander","outcome":"A bounded 25% simulated traffic shift was requested; recovery checks are still needed.","effects":[{"id":"failover-observed","after":3,"text":"Region-b serves the shifted 25%. Queue age falls, error rate returns below 1%, and replication lag stays below 30 seconds."}]},
-    {"id":"declare-recovery","label":"Declare bounded mitigation successful","requires":["failover-observed"],"outcome":"Partial mitigation recorded. Remaining regional risk must be handed to the service owner.","effects":[]}
-  ]
+  "actions": [
+    {
+      "id": "raise-quota",
+      "label": "Request an account quota increase",
+      "requires": [
+        "quota-headroom"
+      ],
+      "outcome": "Quota request recorded. This branch illustrates a supported observation leading to an ineffective mitigation.",
+      "effects": [
+        {
+          "id": "quota-result",
+          "after": 3,
+          "text": "Quota increased in the simulation. Region-a zone-1 still returns InsufficientInstanceCapacity; queue age continues to rise.",
+          "source": "metrics",
+          "health": "unchanged",
+          "metrics": {
+            "customer_success_percent": 84
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "failover",
+      "label": "Shift 25% of traffic to region-b",
+      "requires": [
+        "provider-error",
+        "quota-headroom",
+        "secondary-readiness"
+      ],
+      "approval": "incident_commander",
+      "outcome": "A bounded 25% simulated traffic shift was requested; recovery checks are still needed.",
+      "effects": [
+        {
+          "id": "failover-observed",
+          "after": 3,
+          "text": "Region-b serves the shifted 25%. Queue age falls, error rate returns below 1%, and replication lag stays below 30 seconds.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare bounded mitigation successful",
+      "requires": [
+        "failover-observed"
+      ],
+      "outcome": "Partial mitigation recorded. Remaining regional risk must be handed to the service owner.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "advanced",
+  "categories": [
+    "capacity",
+    "regional-failover"
+  ],
+  "estimated_minutes": 55,
+  "replay": [
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "failover",
+      "evidence_ids": [
+        "provider-error",
+        "quota-headroom",
+        "secondary-readiness"
+      ],
+      "rationale": "Capacity is constrained while quota has headroom; the ready region meets the exercise RPO.",
+      "approval": "incident_commander"
+    },
+    {
+      "advance": 3
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "failover-observed"
+      ],
+      "rationale": "The bounded shift reduced queue age and errors with acceptable replication lag."
+    }
+  ],
+  "references": [
+    "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/troubleshooting-launch.html#troubleshooting-launch-capacity"
+  ],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer traffic",
+      "Region A workers",
+      "Region B workers",
+      "Replication"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        3,
+        2
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Use the actual provider error and application constraints before choosing a quota increase or regional move.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo capacity-quota; reference paths are examples, not exclusive ideal incident reasoning."
+  }
 }

@@ -1,0 +1,186 @@
+{
+  "id": "memory-leak",
+  "title": "A restart buys time, not recovery",
+  "duration": 24,
+  "briefing": "A synthetic API repeatedly runs out of memory. Stabilize the service while distinguishing temporary relief from removal of the leak.",
+  "learning_objective": "Use heap growth and a verified code change to distinguish a temporary restart from sustained recovery.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "API resident memory climbs by 200 MB per simulated minute; two instances have restarted after memory exhaustion.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "Memory falls immediately after each restart, but the growth slope returns. A green instant sample is not a stable recovery window.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Synthetic heap samples identify an unbounded request cache introduced in build 88. Request volume and payload sizes remain stable.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nSynthetic heap samples identify an unbounded request cache introduced in build 88. Request volume and payload sizes remain stable."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "Build 87 uses a bounded cache and is schema-compatible. The service owner approved a staged restore, preserving heap samples for later defect repair.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nBuild 87 uses a bounded cache and is schema-compatible. The service owner approved a staged restore, preserving heap samples for later defect repair."
+    }
+  ],
+  "actions": [
+    {
+      "id": "restart-fleet",
+      "label": "Restart every API instance and declare the leak fixed",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 3,
+          "text": "Memory briefly drops, then the same growth slope returns and another exhaustion event is observed.",
+          "health": "degraded",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "restore-bounded-cache",
+      "label": "Stage the verified build with a bounded cache",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The compatible build restore is requested; verify the memory slope over a full observation window.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Restored instances retain stable memory under the same synthetic request volume; the cache remains within its configured bound.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent customer probes succeed throughout the observation window and repeated heap samples show no renewed growth.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "restore-bounded-cache",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Use heap growth and a verified code change to distinguish a temporary restart from sustained recovery. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "intermediate",
+  "categories": [
+    "memory",
+    "deployment"
+  ],
+  "estimated_minutes": 40,
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer probes",
+      "API instances",
+      "Request cache",
+      "Heap samples"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Use heap growth and a verified code change to distinguish a temporary restart from sustained recovery.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo memory-leak; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

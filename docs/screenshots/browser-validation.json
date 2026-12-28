@@ -1,0 +1,6 @@
+{
+  "checked": "keyboard skip link, initial/final axe WCAG A/AA scan, rollback/recovery/finish, four exports, mobile overflow, offline static walkthrough, browser errors",
+  "axe_initial_violations": 0,
+  "axe_finished_violations": 0,
+  "limitation": "Automated scans and a scripted keyboard path are not a full manual accessibility audit."
+}

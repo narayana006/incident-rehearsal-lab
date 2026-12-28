@@ -4,18 +4,24 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.resources import files
 import json
 import secrets
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from .engine import RehearsalError, Session, load_scenario
+from .engine import RehearsalError, Session, load_scenario, scenario_ids
+from .persistence import load_session, save_session
+from .reports import FORMATS, render_report
 
 MAX_BODY = 16_384
 
 
-def create_server(scenario_id: str, host: str = "127.0.0.1", port: int = 0) -> HTTPServer:
+def create_server(scenario_id: str, host: str = "127.0.0.1", port: int = 0,
+                  session_path: Path | None = None) -> HTTPServer:
     # Deliberately exclude names that can resolve unexpectedly and wildcard interfaces.
     if host != "127.0.0.1":
         raise RehearsalError("Only the literal loopback address 127.0.0.1 is supported")
-    session = Session(load_scenario(scenario_id))
+    session = load_session(session_path) if session_path is not None and session_path.exists() else Session(load_scenario(scenario_id))
+    if session.state()["scenario"]["id"] != scenario_id:
+        raise RehearsalError("Checkpoint scenario does not match --scenario")
     token = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(20)
 
@@ -59,9 +65,15 @@ def create_server(scenario_id: str, host: str = "127.0.0.1", port: int = 0) -> H
                 self.reply(200, html.replace("__TOKEN__", token).replace("__NONCE__", nonce), "text/html; charset=utf-8")
             elif parsed.path == "/api/state":
                 self.reply(200, session.state())
-            elif parsed.path == "/api/export":
+            elif parsed.path == "/api/catalog":
+                keys = ("id", "title", "difficulty", "categories", "estimated_minutes", "learning_objective")
+                self.reply(200, [{key: value for key, value in load_scenario(sid).items() if key in keys}
+                                 for sid in scenario_ids()])
+            elif parsed.path == "/api/export" or parsed.path in {"/api/export." + key for key in FORMATS}:
                 try:
-                    self.reply(200, session.debrief())
+                    format = parsed.path.rsplit(".", 1)[1] if "." in parsed.path else "json"
+                    report = session.debrief()
+                    self.reply(200, report if format == "json" else render_report(report, format), FORMATS[format])
                 except RehearsalError as exc:
                     self.reply(409, {"error": str(exc)})
             else:
@@ -111,6 +123,12 @@ def create_server(scenario_id: str, host: str = "127.0.0.1", port: int = 0) -> H
                 else:
                     self.reply(404, {"error": "Unknown resource"})
                     return
+                if session_path is not None:
+                    try:
+                        save_session(session, session_path)
+                    except OSError:
+                        self.reply(500, {"error": "Request applied in memory, but the local checkpoint could not be saved. Export before stopping."})
+                        return
                 self.reply(200, result)
             except (RehearsalError, TypeError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
                 self.reply(400, {"error": str(exc)})

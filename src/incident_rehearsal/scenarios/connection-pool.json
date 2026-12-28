@@ -1,0 +1,185 @@
+{
+  "id": "connection-pool",
+  "title": "Healthy CPU, exhausted connections",
+  "duration": 20,
+  "briefing": "A checkout service times out while host CPU stays low. Diagnose the bottleneck before expanding concurrency.",
+  "learning_objective": "Use wait-time and connection ownership evidence to bound a mitigation and check throughput as well as saturation.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Checkout p99 rises to 7 seconds. CPU remains below 30% across service instances.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "The autoscaling dashboard suggests adding instances based on pending requests; it does not show database connection ownership.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Database sessions are at the exercise limit. The new analytics worker holds idle connections; checkout threads are waiting for a pool slot.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nDatabase sessions are at the exercise limit. The new analytics worker holds idle connections; checkout threads are waiting for a pool slot."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 5,
+      "text": "The analytics worker can be paused without losing its queued jobs. The service owner approved pausing that worker and restoring its previous bounded pool configuration.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nThe analytics worker can be paused without losing its queued jobs. The service owner approved pausing that worker and restoring its previous bounded pool configuration."
+    }
+  ],
+  "actions": [
+    {
+      "id": "scale-checkout",
+      "label": "Double checkout instance count",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The proposed shortcut is requested in the simulation; policy compliance alone does not establish effectiveness.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 2,
+          "text": "New instances compete for the same connection limit; pool wait time increases and successful throughput does not improve.",
+          "source": "metrics",
+          "health": "degraded",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "bound-pool",
+      "label": "Pause the worker and restore the bounded pool",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The bounded pool correction is requested; confirm released sessions and customer throughput.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Idle worker sessions fall and checkout pool wait time returns below 20 ms.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 4,
+          "text": "Independent checkout transactions succeed at baseline throughput with database sessions below the exercise limit.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using fresh independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "outcome": "Recovery is recorded for the authored synthetic checks. This does not establish production safety.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "intermediate",
+  "categories": [
+    "database",
+    "concurrency"
+  ],
+  "estimated_minutes": 40,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The alert alone cannot establish customer recovery; more investigation is needed."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "bound-pool",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Use wait-time and connection ownership evidence to bound a mitigation and check throughput as well as saturation. Apply the verified bounded mitigation and wait for independent observations.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 4
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "The mitigation observation and independent customer check now agree; record the remaining exercise limitations."
+    }
+  ],
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Checkout",
+      "Connection pool",
+      "Database",
+      "Analytics worker"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        2
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Use wait-time and connection ownership evidence to bound a mitigation and check throughput as well as saturation.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo connection-pool; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

@@ -1,20 +1,1210 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Incident Rehearsal Lab</title>
-<style nonce="__NONCE__">
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#101722;color:#e7edf6}body{max-width:1160px;margin:0 auto;padding:28px}h1{font-size:2rem;line-height:1.2;margin:.3em 0}h2{font-size:1.2rem}small,.muted{color:#acbbcf}.badge{color:#7bdcc5;letter-spacing:.13em;font-size:.78rem;text-transform:uppercase}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:22px}section,.panel{background:#192331;border:1px solid #344359;border-radius:12px;padding:20px;margin:18px 0}button,select,textarea{font:inherit;border-radius:7px;border:1px solid #526980;background:#24334a;color:#f1f5ff;padding:9px 12px}button{cursor:pointer}button.primary{background:#236b65}button:disabled{opacity:.5;cursor:default}textarea,select{box-sizing:border-box;width:100%;margin:6px 0 14px}textarea{min-height:110px}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.evidence{display:block;border-top:1px solid #344359;padding:13px 0}.evidence input{margin-right:10px}.evidence strong{color:#7bdcc5}.notice{border-left:3px solid #7bdcc5;padding-left:14px}#message{min-height:24px;color:#ffd186}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,monospace}a{color:#86d9ec}.decision{border-top:1px solid #344359;padding:12px 0}@media(max-width:760px){.grid{grid-template-columns:1fr}body{padding:16px}}
-</style></head><body>
-<header><span class="badge">Offline · synthetic · decision-time evidence</span><h1>Incident Rehearsal Lab</h1><p class="muted">Practice the investigation. Record what you knew. Explain your decisions.</p></header>
-<div class="panel"><h2 id="title">Loading scenario…</h2><p id="briefing"></p><p class="notice" id="objective"></p><div class="controls"><strong id="clock"></strong><button id="advance1">Advance 1 minute</button><button id="advance5">Advance 5 minutes</button><button id="finish">Finish & debrief</button></div></div>
-<p id="message" role="status" aria-live="polite"></p>
-<div class="grid"><section><h2>Available evidence</h2><p class="muted">Select the evidence supporting your next proposal. Later information is withheld by the server.</p><div id="evidence"></div></section>
-<section><h2>Propose a simulated action</h2><form id="proposal"><label for="action">Action</label><select id="action"></select><label for="approval">Self-attested exercise approval</label><select id="approval"><option value="">No approval</option><option value="incident_commander">Incident commander</option><option value="service_owner">Service owner</option></select><small>This records a simulated role. It does not authenticate a real approver.</small><p><label for="rationale">Why this action, given the evidence available now?</label><textarea id="rationale" minlength="8" maxlength="2000" required placeholder="Connect observations to your proposed action and its risks."></textarea><button class="primary" id="submit">Record proposal</button></p></form><h2>Decision record</h2><div id="decisions"></div></section></div>
-<section id="debrief" hidden><h2>Debrief</h2><p class="notice">Evidence policy compliance and eventual outcomes are separate. Rationale prose is preserved for human review; this tool does not grade its meaning.</p><button id="download">Download JSON debrief</button><pre id="report"></pre></section>
-<footer class="muted"><p>No cloud API calls, attacks, credentials or production changes. Records are immutable through the app, not tamperproof against the host owner.</p></footer>
-<script nonce="__NONCE__">
-const token="__TOKEN__";let state,report;const $=id=>document.getElementById(id);
-async function api(path,body){const opts=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Rehearsal-Token':token},body:JSON.stringify(body)};const response=await fetch(path,opts);const value=await response.json();if(!response.ok)throw Error(value.error);return value}
-function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-async function refresh(){state=await api('/api/state');$('title').textContent=state.scenario.title;$('briefing').textContent=state.scenario.briefing;$('objective').textContent=state.scenario.learning_objective;$('clock').textContent=`Minute ${state.minute} / ${state.scenario.duration}${state.finished?' · Finished':''}`;const selected=new Set([...document.querySelectorAll('#evidence input:checked')].map(e=>e.value));$('evidence').replaceChildren();for(const item of state.evidence){const label=node('label','','evidence'),input=document.createElement('input');input.type='checkbox';input.value=item.id;input.checked=selected.has(item.id);input.disabled=state.finished;label.append(input,node('strong',`${item.id} · minute ${item.at}`),node('div',item.text));$('evidence').append(label)}const chosen=$('action').value;$('action').replaceChildren();for(const a of state.actions){const option=node('option',`${a.label}${a.approval?' · '+a.approval+' approval':''}${a.executed?' · executed':''}`);option.value=a.id;option.disabled=a.executed;$('action').append(option)}if(state.actions.some(a=>a.id===chosen&&!a.executed))$('action').value=chosen;$('decisions').replaceChildren();for(const d of state.decisions){const p=node('div','','decision');p.append(node('strong',`#${d.number} · minute ${d.minute} · ${d.action_id}`),node('p',d.executed?'Executed in simulation':`Held: ${d.reasons.join('; ')}`),node('p',d.rationale),node('small','Cited: '+d.cited_evidence.map(e=>e[0]).join(', ')));$('decisions').append(p)}for(const id of ['action','approval','rationale','submit','finish'])$(id).disabled=state.finished;$('advance1').disabled=state.finished||state.minute+1>state.scenario.duration;$('advance5').disabled=state.finished||state.minute+5>state.scenario.duration;if(state.finished){report=await api('/api/export');$('debrief').hidden=false;$('report').textContent=JSON.stringify(report,null,2)}}
-async function mutate(path,body){try{$('message').textContent='';await api(path,body);await refresh()}catch(e){$('message').textContent=e.message}}
-$('advance1').onclick=()=>mutate('/api/advance',{minutes:1});$('advance5').onclick=()=>mutate('/api/advance',{minutes:5});$('finish').onclick=()=>mutate('/api/finish',{});$('proposal').onsubmit=e=>{e.preventDefault();mutate('/api/decide',{action_id:$('action').value,evidence_ids:[...document.querySelectorAll('#evidence input:checked')].map(e=>e.value),rationale:$('rationale').value,approval:$('approval').value||null})};$('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='incident-debrief.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};refresh().catch(e=>$('message').textContent=e.message);
-</script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Incident Rehearsal Lab · Command center</title>
+    <style nonce="__NONCE__">
+      :root {
+        color-scheme: dark;
+        --bg: #0b111b;
+        --panel: #121e2d;
+        --line: #2c3c50;
+        --ink: #edf3fc;
+        --muted: #b2c1d4;
+        --accent: #79e3c4;
+        --amber: #ffd185;
+        --blue: #91c9ff;
+        font:
+          15px/1.6 system-ui,
+          -apple-system,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      a {
+        color: var(--blue);
+      }
+      button,
+      select,
+      textarea,
+      input {
+        font: inherit;
+      }
+      button,
+      select,
+      textarea,
+      input[type="search"],
+      input[type="number"] {
+        border: 1px solid #5a708d;
+        background: #192b40;
+        color: var(--ink);
+        border-radius: 7px;
+        padding: 9px 12px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #08271f;
+        border-color: var(--accent);
+        font-weight: 700;
+      }
+      button.quiet {
+        background: transparent;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--amber);
+        outline-offset: 4px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+      h1 {
+        font-size: clamp(1.8rem, 3vw, 2.7rem);
+        line-height: 1.15;
+        letter-spacing: -0.035em;
+        margin-bottom: 14px;
+      }
+      h2 {
+        font-size: 1.08rem;
+        letter-spacing: -0.01em;
+      }
+      h3 {
+        font-size: 0.95rem;
+      }
+      small,
+      .muted {
+        color: var(--muted);
+      }
+      .eyebrow {
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        color: var(--accent);
+        font-size: 0.7rem;
+        font-weight: 750;
+      }
+      .skip {
+        position: absolute;
+        left: 12px;
+        top: -100px;
+        background: var(--accent);
+        color: #08271f;
+        padding: 12px;
+        z-index: 10;
+      }
+      .skip:focus {
+        top: 12px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 210px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      .rail {
+        padding: 30px 22px;
+        border-right: 1px solid var(--line);
+        background: #0f1926;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+      }
+      .brand {
+        font-size: 1rem;
+        line-height: 1.35;
+        font-weight: 750;
+        margin: 14px 0 40px;
+      }
+      .brand span {
+        display: block;
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 0.78rem;
+        margin-top: 8px;
+      }
+      .rail nav {
+        display: grid;
+        gap: 8px;
+      }
+      .rail nav a {
+        text-decoration: none;
+        color: var(--muted);
+        padding: 9px;
+        border-radius: 6px;
+      }
+      .rail nav a:first-child {
+        background: #1a3040;
+        color: var(--accent);
+      }
+      .rail-foot {
+        font-size: 0.75rem;
+        margin-top: 60px;
+        color: var(--muted);
+      }
+      main {
+        padding: 28px clamp(18px, 3.2vw, 48px);
+        max-width: 1500px;
+        width: 100%;
+        margin: auto;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 35px;
+      }
+      .status-pill {
+        font-size: 0.72rem;
+        padding: 5px 10px;
+        border: 1px solid #3a655b;
+        border-radius: 20px;
+        color: var(--accent);
+        white-space: nowrap;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 245px;
+        gap: 32px;
+      }
+      .hero p {
+        max-width: 760px;
+        color: var(--muted);
+      }
+      .objective {
+        border-left: 2px solid var(--accent);
+        padding-left: 16px;
+        color: var(--ink) !important;
+        font-size: 0.9rem;
+      }
+      .clock-box {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 20px;
+        background: var(--panel);
+        align-self: start;
+      }
+      .clock-value {
+        font-size: 1.7rem;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+        display: block;
+      }
+      .clock-buttons {
+        display: flex;
+        gap: 8px;
+        margin: 14px 0;
+      }
+      .clock-buttons button {
+        flex: 1;
+        font-size: 0.8rem;
+      }
+      .clock-box > button {
+        width: 100%;
+        font-size: 0.82rem;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin: 24px 0;
+      }
+      .stat {
+        border-top: 1px solid var(--line);
+        padding: 14px 0;
+      }
+      .stat strong {
+        display: block;
+        font-size: 1.25rem;
+      }
+      .stat span {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .stat .good {
+        color: var(--accent);
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.85fr);
+        gap: 20px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 22px;
+        margin-bottom: 20px;
+      }
+      .panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .panel-head h2 {
+        margin: 0;
+      }
+      .tag {
+        font:
+          11px/1.5 ui-monospace,
+          monospace;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        padding: 3px 7px;
+        border-radius: 4px;
+      }
+      .topology {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .service {
+        border: 1px solid #49627d;
+        background: #192b3d;
+        border-radius: 6px;
+        padding: 10px;
+        font-size: 0.78rem;
+      }
+      .arrow {
+        color: var(--muted);
+      }
+      .hint {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin: 12px 0 0;
+      }
+      .chart {
+        min-height: 105px;
+        max-width: 100%;
+        overflow: hidden;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: 105px;
+      }
+      .chart-label {
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+      .timeline-controls {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .timeline-controls select,
+      .timeline-controls input {
+        font-size: 0.8rem;
+        min-width: 0;
+        flex: 1;
+      }
+      .evidence {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+        display: block;
+        cursor: pointer;
+      }
+      .evidence:has(input:checked) {
+        background: #193a3d;
+        border-radius: 6px;
+      }
+      .evidence-top {
+        display: flex;
+        gap: 10px;
+        align-items: start;
+      }
+      .evidence input {
+        margin: 5px 0 0;
+        accent-color: var(--accent);
+        min-width: 18px;
+        min-height: 18px;
+      }
+      .evidence strong {
+        font-size: 0.82rem;
+        color: var(--accent);
+      }
+      .evidence p {
+        font-size: 0.88rem;
+        margin: 9px 0 0 28px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .log-detail {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font:
+          12px/1.6 ui-monospace,
+          monospace;
+        margin-left: 28px;
+      }
+      .source {
+        font-size: 0.72rem;
+        color: var(--muted);
+        display: block;
+      }
+      .empty {
+        padding: 18px 0;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .field {
+        display: block;
+        font-weight: 600;
+        font-size: 0.82rem;
+        margin-bottom: 5px;
+      }
+      select,
+      textarea {
+        width: 100%;
+        margin-bottom: 16px;
+      }
+      textarea {
+        min-height: 130px;
+        resize: vertical;
+      }
+      form small {
+        display: block;
+        margin: -8px 0 16px;
+        font-size: 0.75rem;
+      }
+      .proposal-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .proposal-foot small {
+        margin: 0;
+      }
+      #message {
+        min-height: 28px;
+        margin: 0 0 12px;
+        color: var(--amber);
+        font-size: 0.85rem;
+      }
+      .decision {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      .decision p {
+        font-size: 0.85rem;
+        margin: 8px 0;
+      }
+      .decision .executed {
+        color: var(--accent);
+      }
+      .decision .held {
+        color: var(--amber);
+      }
+      .decision details {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .checks {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 0.7rem;
+      }
+      .check {
+        background: #203245;
+        border-radius: 4px;
+        padding: 3px 6px;
+      }
+      .report-links {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .report-links a {
+        padding: 8px 12px;
+        border: 1px solid #5a708d;
+        border-radius: 6px;
+        font-size: 0.85rem;
+      }
+      .rubric {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+      }
+      .rubric th,
+      .rubric td {
+        padding: 10px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      .rubric caption {
+        text-align: left;
+        color: var(--muted);
+        margin: 14px 0;
+      }
+      .rubric th {
+        color: var(--ink);
+      }
+      .catalog-filters {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        margin-top: 18px;
+      }
+      .catalog-filters label {
+        font-size: 0.78rem;
+      }
+      .catalog-card {
+        border-top: 1px solid var(--line);
+        padding: 14px 0;
+      }
+      .catalog-card p {
+        font-size: 0.85rem;
+        margin-bottom: 7px;
+      }
+      code {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+      details summary {
+        cursor: pointer;
+      }
+      footer {
+        font-size: 0.75rem;
+        color: var(--muted);
+        padding: 20px 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 1080px) {
+        .layout {
+          grid-template-columns: 155px minmax(0, 1fr);
+        }
+        .rail {
+          padding: 24px 12px;
+        }
+        .columns {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          grid-template-columns: 1fr 220px;
+        }
+      }
+      @media (max-width: 650px) {
+        .layout {
+          display: block;
+        }
+        .rail {
+          position: static;
+          height: auto;
+          padding: 15px 20px;
+          border-bottom: 1px solid var(--line);
+          border-right: 0;
+        }
+        .rail .brand {
+          margin: 0;
+          font-size: 0.88rem;
+        }
+        .brand span,
+        .rail nav,
+        .rail-foot,
+        .rail > .eyebrow {
+          display: none;
+        }
+        main {
+          padding: 20px 16px;
+        }
+        .hero {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .topbar {
+          margin-bottom: 24px;
+        }
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .panel {
+          padding: 16px;
+        }
+        .catalog-filters {
+          grid-template-columns: 1fr 1fr;
+        }
+        .clock-buttons {
+          margin-top: 8px;
+        }
+        .clock-value {
+          font-size: 1.4rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to incident workspace</a>
+    <div class="layout">
+      <aside class="rail" aria-label="Workspace navigation">
+        <div class="eyebrow">IR / LAB</div>
+        <div class="brand">
+          Incident<br />Rehearsal Lab<span>Evidence before action.</span>
+        </div>
+        <nav aria-label="Incident sections">
+          <a href="#workspace">Incident overview</a
+          ><a href="#timeline">Evidence timeline</a
+          ><a href="#proposal-panel">Action proposal</a
+          ><a href="#journal">Decision journal</a
+          ><a href="#catalog">Scenario library</a>
+        </nav>
+        <div class="rail-foot">
+          LOCAL TRAINING<br />All telemetry and actions are synthetic.<br /><br />No
+          cloud account.<br />No external connections.<br />No real
+          infrastructure changes.
+        </div>
+      </aside>
+      <main id="workspace">
+        <div class="topbar">
+          <span class="eyebrow">Command center / training session</span
+          ><span class="status-pill">● Offline simulation</span>
+        </div>
+        <div class="hero">
+          <header>
+            <h1 id="title">Loading incident…</h1>
+            <p id="briefing"></p>
+            <p id="objective" class="objective"></p>
+            <span id="metadata" class="tag"></span>
+          </header>
+          <div class="clock-box">
+            <span class="eyebrow">Simulation clock</span
+            ><strong id="clock" class="clock-value">Minute 0</strong>
+            <div class="clock-buttons">
+              <button id="advance1">+1 minute</button
+              ><button id="advance5">+5 minutes</button>
+            </div>
+            <button id="finish" class="quiet">Finish & debrief</button>
+            <p class="hint">
+              Time moves only when you advance it. Finish locks this record.
+            </p>
+          </div>
+        </div>
+        <div class="stats" aria-label="Incident session summary">
+          <div class="stat">
+            <strong id="evidence-count">0</strong
+            ><span>Released observations</span>
+          </div>
+          <div class="stat">
+            <strong id="decision-count">0</strong
+            ><span>Proposals recorded</span>
+          </div>
+          <div class="stat">
+            <strong id="held-count">0</strong><span>Proposals held</span>
+          </div>
+          <div class="stat">
+            <strong id="recovery-state">Unverified</strong
+            ><span>Authored recovery policy</span>
+          </div>
+        </div>
+        <p id="message" role="status" aria-live="polite"></p>
+        <div class="columns">
+          <div>
+            <section class="panel" aria-labelledby="system-title">
+              <div class="panel-head">
+                <h2 id="system-title">System context</h2>
+                <span class="tag">Authored topology</span>
+              </div>
+              <div id="topology" class="topology"></div>
+              <p class="hint">
+                Connections are exercise context; topology alone does not
+                establish health.
+              </p>
+              <div
+                id="chart"
+                class="chart"
+                aria-label="Released synthetic service measurements"
+              ></div>
+            </section>
+            <section
+              class="panel"
+              id="timeline"
+              aria-labelledby="timeline-title"
+            >
+              <div class="panel-head">
+                <h2 id="timeline-title">Evidence timeline</h2>
+                <span class="tag" id="selected-count">0 cited</span>
+              </div>
+              <p class="muted">Build your case from what is available now.</p>
+              <div class="timeline-controls">
+                <label class="sr-only" for="source-filter"
+                  >Evidence source</label
+                ><select id="source-filter">
+                  <option value="">All sources</option>
+                  <option value="alert">Alerts</option>
+                  <option value="metrics">Metrics</option>
+                  <option value="logs">Logs</option>
+                  <option value="configuration">
+                    Configuration differences
+                  </option>
+                  <option value="customer-probe">
+                    Customer probes
+                  </option></select
+                ><label class="sr-only" for="evidence-search"
+                  >Search released evidence</label
+                ><input
+                  id="evidence-search"
+                  type="search"
+                  placeholder="Search released evidence"
+                />
+              </div>
+              <div id="evidence"></div>
+            </section>
+          </div>
+          <div>
+            <section
+              class="panel"
+              id="proposal-panel"
+              aria-labelledby="proposal-title"
+            >
+              <div class="panel-head">
+                <h2 id="proposal-title">Propose an action</h2>
+                <span class="tag">Simulated only</span>
+              </div>
+              <form id="proposal">
+                <label class="field" for="action"
+                  >Bounded action or recovery declaration</label
+                ><select id="action"></select
+                ><label class="field" for="approval"
+                  >Self-attested exercise approval</label
+                ><select id="approval">
+                  <option value="">No approval recorded</option>
+                  <option value="incident_commander">Incident commander</option>
+                  <option value="service_owner">Service owner</option></select
+                ><small
+                  >Records a simulated role. This does not authenticate a real
+                  approver.</small
+                ><label class="field" for="rationale"
+                  >Why this action, given the evidence available now?</label
+                ><textarea
+                  id="rationale"
+                  minlength="8"
+                  maxlength="2000"
+                  required
+                  placeholder="Connect the observations to your hypothesis, action scope, risk and verification plan."
+                ></textarea>
+                <div class="proposal-foot">
+                  <small id="citation-summary"
+                    >Select evidence in the timeline.</small
+                  ><button id="submit" class="primary">Record proposal</button>
+                </div>
+              </form>
+            </section>
+            <section class="panel" id="journal" aria-labelledby="journal-title">
+              <div class="panel-head">
+                <h2 id="journal-title">Decision journal</h2>
+                <span class="tag">Decision-time snapshots</span>
+              </div>
+              <div id="decisions"></div>
+            </section>
+          </div>
+        </div>
+        <section
+          class="panel"
+          id="debrief"
+          hidden
+          aria-labelledby="debrief-title"
+        >
+          <div class="panel-head">
+            <h2 id="debrief-title">Exercise debrief</h2>
+            <strong id="points"></strong>
+          </div>
+          <p id="assessment-scope" class="muted"></p>
+          <table class="rubric">
+            <caption>
+              Formative policy milestones · rubric 1.0
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Milestone</th>
+                <th scope="col">Points</th>
+                <th scope="col">Award rule</th>
+              </tr>
+            </thead>
+            <tbody id="rubric"></tbody>
+          </table>
+          <p class="hint" id="assessment-notes"></p>
+          <h3>Reflect with your instructor</h3>
+          <ul id="reflection"></ul>
+          <div class="report-links">
+            <a href="/api/export.json" download="incident-debrief.json">JSON</a
+            ><a href="/api/export.csv" download="incident-decisions.csv">CSV</a
+            ><a href="/api/export.html" download="incident-debrief.html"
+              >Readable HTML</a
+            ><a href="/api/export.md" download="incident-debrief.md"
+              >Markdown</a
+            >
+          </div>
+        </section>
+        <section class="panel" id="catalog">
+          <details>
+            <summary>Explore the scenario library</summary>
+            <p class="hint">
+              Filter the catalog, then start a separate local session with the
+              shown command. Each process has one learner session.
+            </p>
+            <div class="catalog-filters">
+              <label
+                >Difficulty<select id="catalog-difficulty">
+                  <option value="">All levels</option>
+                  <option value="beginner">Beginner</option>
+                  <option value="intermediate">Intermediate</option>
+                  <option value="advanced">Advanced</option>
+                </select></label
+              ><label
+                >Technology<select id="catalog-technology">
+                  <option value="">All categories</option>
+                </select></label
+              ><label
+                >Maximum minutes<input
+                  id="catalog-minutes"
+                  type="number"
+                  min="5"
+                  max="240"
+                  placeholder="Any duration" /></label
+              ><label
+                >Learning objective<input
+                  id="catalog-objective"
+                  type="search"
+                  placeholder="Search objectives"
+              /></label>
+            </div>
+            <div id="catalog-results"></div>
+          </details>
+        </section>
+        <footer>
+          Incident Rehearsal Lab 0.2 candidate · Local resources only. Frozen
+          records prevent accidental API edits; the host can inspect or modify
+          code and files. Export your debrief before stopping an in-memory
+          session.
+        </footer>
+      </main>
+    </div>
+    <script nonce="__NONCE__">
+      const token = "__TOKEN__";
+      let state,
+        report,
+        busy = false,
+        catalog = [];
+      const $ = (id) => document.getElementById(id),
+        selected = new Set();
+      function node(tag, text, cls) {
+        const e = document.createElement(tag);
+        if (text !== undefined) e.textContent = text;
+        if (cls) e.className = cls;
+        return e;
+      }
+      async function api(path, body) {
+        const opts =
+          body === undefined
+            ? {}
+            : {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Rehearsal-Token": token,
+                },
+                body: JSON.stringify(body),
+              };
+        const response = await fetch(path, opts);
+        const value = await response.json();
+        if (!response.ok) throw Error(value.error || "Request failed");
+        return value;
+      }
+      function citations() {
+        const count = selected.size;
+        $("selected-count").textContent = `${count} cited`;
+        $("citation-summary").textContent = count
+          ? `${count} observation${count === 1 ? "" : "s"} selected.`
+          : "Select evidence in the timeline.";
+      }
+      function renderEvidence() {
+        const source = $("source-filter").value,
+          query = $("evidence-search").value.toLowerCase();
+        $("evidence").replaceChildren();
+        let count = 0;
+        for (const item of state.evidence) {
+          if (
+            (source && item.source !== source) ||
+            (query && !`${item.id} ${item.text}`.toLowerCase().includes(query))
+          )
+            continue;
+          count++;
+          const label = node("label", undefined, "evidence"),
+            head = node("div", undefined, "evidence-top"),
+            input = document.createElement("input"),
+            body = node("div");
+          input.type = "checkbox";
+          input.value = item.id;
+          input.checked = selected.has(item.id);
+          input.disabled = busy || state.finished;
+          input.setAttribute("aria-label", `Cite ${item.id}`);
+          input.onchange = () => {
+            input.checked ? selected.add(item.id) : selected.delete(item.id);
+            citations();
+          };
+          body.append(
+            node("strong", item.id),
+            node(
+              "span",
+              `Released m${item.at} · observed m${item.observed_at ?? item.at} · ${item.source || "observation"}`,
+              "source",
+            ),
+          );
+          head.append(input, body);
+          label.append(head, node("p", item.text));
+          if (item.details) {
+            const detail = node("pre", item.details);
+            detail.className = "log-detail";
+            label.append(detail);
+          }
+          $("evidence").append(label);
+        }
+        if (!count)
+          $("evidence").append(
+            node("p", "No released observations match this filter.", "empty"),
+          );
+        citations();
+      }
+      function chart() {
+        const data = state.evidence.filter(
+          (e) => typeof e.metrics?.customer_success_percent === "number",
+        );
+        $("chart").replaceChildren();
+        if (!data.length) {
+          $("chart").append(
+            node(
+              "p",
+              "No numeric health observations have been released.",
+              "hint",
+            ),
+          );
+          return;
+        }
+        const ns = "http://www.w3.org/2000/svg",
+          svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 500 105");
+        svg.setAttribute("role", "img");
+        svg.setAttribute(
+          "aria-label",
+          "Synthetic customer success percentage by observation release time",
+        );
+        const points = data.map(
+          (e) =>
+            `${15 + (470 * e.at) / state.scenario.duration},${85 - 0.65 * e.metrics.customer_success_percent}`,
+        );
+        const line = document.createElementNS(ns, "polyline");
+        line.setAttribute("points", points.join(" "));
+        line.setAttribute("fill", "none");
+        line.setAttribute("stroke", "#79e3c4");
+        line.setAttribute("stroke-width", "2");
+        svg.append(line);
+        for (let i = 0; i < data.length; i++) {
+          const [x, y] = points[i].split(","),
+            circle = document.createElementNS(ns, "circle"),
+            title = document.createElementNS(ns, "title");
+          circle.setAttribute("cx", x);
+          circle.setAttribute("cy", y);
+          circle.setAttribute("r", "4");
+          circle.setAttribute("fill", "#79e3c4");
+          title.textContent = `${data[i].id}: ${data[i].metrics.customer_success_percent}% at minute ${data[i].at}`;
+          circle.append(title);
+          svg.append(circle);
+        }
+        $("chart").append(
+          svg,
+          node(
+            "div",
+            `Synthetic customer success · latest ${data.at(-1).metrics.customer_success_percent}% · ${data.length} released sample(s). Sparse observations; no interpolation is asserted.`,
+            "chart-label",
+          ),
+        );
+      }
+      function lock() {
+        if (!state) return;
+        for (const id of [
+          "action",
+          "approval",
+          "rationale",
+          "submit",
+          "finish",
+        ])
+          $(id).disabled = busy || state.finished;
+        $("advance1").disabled =
+          busy || state.finished || state.minute + 1 > state.scenario.duration;
+        $("advance5").disabled =
+          busy || state.finished || state.minute + 5 > state.scenario.duration;
+        if (!state.actions.some((a) => !a.executed))
+          $("submit").disabled = true;
+        for (const input of document.querySelectorAll("#evidence input"))
+          input.disabled = busy || state.finished;
+      }
+      function renderJournal() {
+        $("decisions").replaceChildren();
+        if (!state.decisions.length)
+          $("decisions").append(
+            node(
+              "p",
+              "No proposals yet. Investigate, cite observations, then record a bounded action.",
+              "empty",
+            ),
+          );
+        for (const d of [...state.decisions].reverse()) {
+          const box = node("article", undefined, "decision");
+          box.append(
+            node(
+              "strong",
+              `#${d.number} · minute ${d.minute} · ${d.action_id}`,
+            ),
+            node(
+              "p",
+              d.executed
+                ? "Executed in simulation"
+                : `Held · ${d.reasons.join("; ")}`,
+              d.executed ? "executed" : "held",
+            ),
+            node("p", d.rationale),
+          );
+          const checks = node("div", undefined, "checks");
+          for (const [key, value] of Object.entries(d.evaluation || {})) {
+            if (key === "reasoning_quality") continue;
+            checks.append(
+              node(
+                "span",
+                `${key.replaceAll("_", " ")}: ${value === null ? "not required" : value ? "yes" : "no"}`,
+                "check",
+              ),
+            );
+          }
+          box.append(checks);
+          const detail = node("details"),
+            summary = node("summary", "Decision-time evidence snapshot");
+          detail.append(
+            summary,
+            node(
+              "p",
+              "Cited: " +
+                (d.cited_evidence.map((e) => e[0]).join(", ") || "none"),
+            ),
+            node("p", "Available IDs: " + d.visible_ids.join(", ")),
+            node("p", d.outcome),
+          );
+          box.append(detail);
+          $("decisions").append(box);
+        }
+      }
+      async function refresh() {
+        state = await api("/api/state");
+        $("title").textContent = state.scenario.title;
+        $("briefing").textContent = state.scenario.briefing;
+        $("objective").textContent = state.scenario.learning_objective;
+        $("metadata").textContent =
+          `${state.scenario.difficulty || "exercise"} · ${state.scenario.estimated_minutes || "?"} learner minutes · ${(state.scenario.categories || []).join(" / ")}`;
+        $("clock").textContent =
+          `${state.finished ? "Finished · " : ""}Minute ${state.minute} / ${state.scenario.duration}`;
+        $("evidence-count").textContent = state.evidence.length;
+        $("decision-count").textContent = state.decisions.length;
+        $("held-count").textContent = state.decisions.filter(
+          (d) => !d.executed,
+        ).length;
+        const verified = state.decisions.some(
+          (d) => d.action_id === "declare-recovery" && d.executed,
+        );
+        $("recovery-state").textContent = verified
+          ? "Verified in model"
+          : "Unverified";
+        $("recovery-state").className = verified ? "good" : "";
+        const chosen = $("action").value;
+        $("action").replaceChildren();
+        for (const a of state.actions) {
+          const option = node(
+            "option",
+            `${a.label}${a.approval ? " · " + a.approval + " approval" : ""}${a.executed ? " · executed" : ""}`,
+          );
+          option.value = a.id;
+          option.disabled = a.executed;
+          $("action").append(option);
+        }
+        if (state.actions.some((a) => a.id === chosen && !a.executed))
+          $("action").value = chosen;
+        else {
+          const next = state.actions.find((a) => !a.executed);
+          if (next) $("action").value = next.id;
+        }
+        $("topology").replaceChildren();
+        const topology = state.scenario.topology || {
+          nodes: ["Customer", "Service", "Dependency"],
+          edges: [
+            [0, 1],
+            [1, 2],
+          ],
+        };
+        for (const edge of topology.edges)
+          $("topology").append(
+            node(
+              "span",
+              `${topology.nodes[edge[0]]} → ${topology.nodes[edge[1]]}`,
+              "service",
+            ),
+          );
+        renderEvidence();
+        renderJournal();
+        chart();
+        lock();
+        if (state.finished) {
+          report = await api("/api/export");
+          $("debrief").hidden = false;
+          const a = report.assessment;
+          $("points").textContent =
+            `${a.automatic_points} / 100 formative points`;
+          $("assessment-scope").textContent = a.scope;
+          $("assessment-notes").textContent =
+            a.interpretation +
+            ` Pending observations: ${report.pending_effects}.`;
+          $("rubric").replaceChildren();
+          for (const row of a.rubric) {
+            const tr = node("tr"),
+              th = node("th", row.id);
+            th.scope = "row";
+            tr.append(
+              th,
+              node("td", `${row.earned} / ${row.possible}`),
+              node("td", row.explanation),
+            );
+            $("rubric").append(tr);
+          }
+          $("reflection").replaceChildren(
+            ...a.instructor_prompts.map((p) => node("li", p)),
+          );
+        }
+      }
+      async function mutate(path, body) {
+        if (busy) return;
+        busy = true;
+        lock();
+        try {
+          $("message").textContent = "Recording…";
+          await api(path, body);
+          await refresh();
+          $("message").textContent =
+            path === "/api/finish"
+              ? "Exercise locked. Your debrief and downloads are ready."
+              : "Recorded. Review the released evidence and decision journal.";
+          if (path === "/api/decide") $("rationale").value = "";
+        } catch (e) {
+          $("message").textContent = e.message;
+        } finally {
+          busy = false;
+          lock();
+        }
+      }
+      function renderCatalog() {
+        const difficulty = $("catalog-difficulty").value,
+          technology = $("catalog-technology").value,
+          minutes = Number($("catalog-minutes").value),
+          objective = $("catalog-objective").value.toLowerCase();
+        const matches = catalog.filter(
+          (s) =>
+            (!difficulty || s.difficulty === difficulty) &&
+            (!technology || s.categories.includes(technology)) &&
+            (!minutes || s.estimated_minutes <= minutes) &&
+            (!objective ||
+              s.learning_objective.toLowerCase().includes(objective)),
+        );
+        $("catalog-results").replaceChildren();
+        for (const s of matches) {
+          const card = node("article", undefined, "catalog-card");
+          card.append(
+            node("strong", s.title),
+            node(
+              "p",
+              `${s.difficulty} · ${s.estimated_minutes} min · ${s.categories.join(", ")}`,
+              "muted",
+            ),
+            node("p", s.learning_objective),
+            node("code", `incident-lab serve --scenario ${s.id} --port 0`),
+          );
+          $("catalog-results").append(card);
+        }
+        if (!matches.length)
+          $("catalog-results").append(
+            node("p", "No matching scenarios.", "empty"),
+          );
+      }
+      $("advance1").onclick = () => mutate("/api/advance", { minutes: 1 });
+      $("advance5").onclick = () => mutate("/api/advance", { minutes: 5 });
+      $("finish").onclick = () => mutate("/api/finish", {});
+      $("source-filter").onchange = renderEvidence;
+      $("evidence-search").oninput = renderEvidence;
+      $("proposal").onsubmit = (e) => {
+        e.preventDefault();
+        mutate("/api/decide", {
+          action_id: $("action").value,
+          evidence_ids: [...selected],
+          rationale: $("rationale").value,
+          approval: $("approval").value || null,
+        });
+      };
+      for (const id of [
+        "catalog-difficulty",
+        "catalog-technology",
+        "catalog-minutes",
+        "catalog-objective",
+      ])
+        $(id).oninput = renderCatalog;
+      refresh().catch((e) => ($("message").textContent = e.message));
+      api("/api/catalog")
+        .then((value) => {
+          catalog = value;
+          for (const category of [
+            ...new Set(catalog.flatMap((s) => s.categories)),
+          ].sort()) {
+            const option = node("option", category);
+            option.value = category;
+            $("catalog-technology").append(option);
+          }
+          renderCatalog();
+        })
+        .catch((e) => ($("message").textContent = e.message));
+    </script>
+  </body>
+</html>

@@ -1,0 +1,222 @@
+{
+  "scenario_id": "kafka-lag",
+  "scenario_title": "Lag is a symptom",
+  "versions": {
+    "engine": "0.2.0",
+    "scenario": "0.2.0",
+    "schema": "2.0",
+    "rubric": "1.0"
+  },
+  "ended_at_minute": 6,
+  "learning_objective": "Separate a slow downstream dependency from consumer capacity, and verify recovery with more than a lag number.",
+  "evaluation": "Support is evaluated only against evidence cited at decision time. Rationale prose is recorded, not automatically judged. Outcomes are authored simulation branches, not production predictions.",
+  "summary": {
+    "proposals": 2,
+    "supported": 1,
+    "executed": 1
+  },
+  "decisions": [
+    {
+      "number": 1,
+      "minute": 0,
+      "action_id": "declare-recovery",
+      "rationale": "The lag alert alone does not verify customer recovery; this early proposal should be held.",
+      "cited_evidence": [
+        [
+          "lag-alert",
+          0,
+          "Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s."
+        ]
+      ],
+      "visible_ids": [
+        "lag-alert"
+      ],
+      "approval": null,
+      "supported": false,
+      "executed": false,
+      "reasons": [
+        "The cited evidence does not satisfy this action's evidence policy"
+      ],
+      "outcome": "Proposal held; no simulated action was executed.",
+      "evaluation": {
+        "evidence_complete": false,
+        "evidence_fresh": null,
+        "authorized": true,
+        "scope_allowed": true,
+        "reasoning_quality": "instructor_review_required"
+      }
+    },
+    {
+      "number": 2,
+      "minute": 5,
+      "action_id": "rollback-api",
+      "rationale": "Write latency followed the deployment and the previous version is compatible; bound the rollback and wait for customer checks.",
+      "cited_evidence": [
+        [
+          "db-latency",
+          4,
+          "Database write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes."
+        ],
+        [
+          "rollback-ready",
+          5,
+          "Service owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes."
+        ]
+      ],
+      "visible_ids": [
+        "consumer-cpu",
+        "db-latency",
+        "lag-alert",
+        "rollback-ready"
+      ],
+      "approval": "service_owner",
+      "supported": true,
+      "executed": true,
+      "reasons": [],
+      "outcome": "A simulated rollback request was accepted; verify the resulting telemetry before declaring recovery.",
+      "evaluation": {
+        "evidence_complete": true,
+        "evidence_fresh": null,
+        "authorized": true,
+        "scope_allowed": true,
+        "reasoning_quality": "instructor_review_required"
+      }
+    }
+  ],
+  "observed_evidence": [
+    {
+      "id": "lag-alert",
+      "at": 0,
+      "text": "Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "consumer-cpu",
+      "at": 2,
+      "text": "Six consumer workers average 22% CPU. No rebalance events in the last 30 minutes.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "db-latency",
+      "at": 4,
+      "text": "Database write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=db-latency\nDatabase write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes."
+    },
+    {
+      "id": "rollback-ready",
+      "at": 5,
+      "text": "Service owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nService owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes."
+    }
+  ],
+  "pending_effects": 3,
+  "assessment": {
+    "rubric_version": "1.0",
+    "scope": "Authored evidence and simulated approval policies only. Prose quality, causal reasoning, and production effectiveness require human review. Points are a formative authored-policy result, not a validated learner grade.",
+    "rubric": [
+      {
+        "id": "investigation",
+        "possible": 25,
+        "earned": 25,
+        "explanation": "A mitigation executed with complete, sufficiently fresh required citations."
+      },
+      {
+        "id": "scope",
+        "possible": 20,
+        "earned": 20,
+        "explanation": "An executed mitigation stayed within authored delegated scope."
+      },
+      {
+        "id": "authorization",
+        "possible": 15,
+        "earned": 15,
+        "explanation": "An executed mitigation satisfied its simulated approval rule."
+      },
+      {
+        "id": "effectiveness",
+        "possible": 20,
+        "earned": 0,
+        "explanation": "An effect of an executed mitigation was observed with an authored improved-health classification."
+      },
+      {
+        "id": "recovery",
+        "possible": 20,
+        "earned": 0,
+        "explanation": "A recovery declaration executed with all authored verification requirements."
+      }
+    ],
+    "automatic_points": 60,
+    "possible_points": 100,
+    "reasoning_quality": {
+      "status": "instructor_review_required",
+      "points": null
+    },
+    "dimensions": {
+      "evidence_policy": {
+        "earned": 1,
+        "possible": 2,
+        "percent": 50.0,
+        "meaning": "Proposals citing all required available evidence."
+      },
+      "approval_policy": {
+        "earned": 1,
+        "possible": 1,
+        "percent": 100.0,
+        "meaning": "Proposals recording their required simulated role."
+      },
+      "verified_recovery": {
+        "earned": 0,
+        "possible": 1,
+        "percent": 0.0,
+        "meaning": "An executed recovery declaration under the authored evidence policy."
+      }
+    },
+    "pending_observations": 3,
+    "interpretation": "Held exploratory proposals remain in the denominator. Percentages describe this session, not a validated ability score or a comparison across scenarios. Unattempted policies have null percentages. Rubric points use demonstrated milestones: waiting and held exploratory proposals do not subtract points. Different actions may satisfy the same milestone; inspect adverse outcomes in the decision review.",
+    "decision_review": [
+      {
+        "decision": 1,
+        "minute": 0,
+        "action_id": "declare-recovery",
+        "evidence_policy_satisfied": false,
+        "approval_satisfied": true,
+        "executed": false,
+        "effectiveness": [],
+        "unobserved_effect_count": 0,
+        "reflection_prompts": [
+          "Explain how the cited observations support this action and what would falsify the hypothesis.",
+          "What additional evidence would you seek before retrying?"
+        ]
+      },
+      {
+        "decision": 2,
+        "minute": 5,
+        "action_id": "rollback-api",
+        "evidence_policy_satisfied": true,
+        "approval_satisfied": true,
+        "executed": true,
+        "effectiveness": [],
+        "unobserved_effect_count": 2,
+        "reflection_prompts": [
+          "Explain how the cited observations support this action and what would falsify the hypothesis.",
+          "Which fresh customer signal would verify the effect of this action?"
+        ]
+      }
+    ],
+    "instructor_prompts": [
+      "Identify one reasonable hypothesis that the available evidence did not yet establish.",
+      "Explain the blast radius, rollback condition, and verification plan for an executed action.",
+      "Separate evidence-policy compliance from whether the action was effective.",
+      "State what remains unknown at the end of the session, including pending observations."
+    ]
+  }
+}

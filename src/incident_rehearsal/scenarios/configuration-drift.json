@@ -1,0 +1,186 @@
+{
+  "id": "configuration-drift",
+  "title": "Two nodes with an unreviewed configuration",
+  "duration": 24,
+  "briefing": "A synthetic service fails only on a subset of nodes. Identify configuration drift and verify a known-good artifact rather than copying an arbitrary neighbor.",
+  "learning_objective": "Connect per-node failures to a verified configuration difference, preserve evidence, and restore a bounded node cohort.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Two of six nodes return upstream errors; all nodes run the same application binary.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "A healthy node's live configuration differs from the approved repository artifact too; copying it would propagate another unreviewed state.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "The failing nodes use an unapproved upstream timeout and endpoint. The signed-off release artifact and its checksum are recorded in the exercise.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "Synthetic saved diff (approved artifact -> affected cohort)\n- upstream: verified-checkout\n+ upstream: retired-checkout\n- timeout_ms: 800\n+ timeout_ms: 80"
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "The service owner approved draining only the two failing nodes and restoring the verified artifact after saving their diffs. The healthy cohort has adequate measured capacity.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nThe service owner approved draining only the two failing nodes and restoring the verified artifact after saving their diffs. The healthy cohort has adequate measured capacity."
+    }
+  ],
+  "actions": [
+    {
+      "id": "copy-neighbor-config",
+      "label": "Copy live configuration from a random healthy node",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 3,
+          "text": "The copied configuration contains a different hidden endpoint override; the affected cohort still fails independent requests.",
+          "health": "degraded",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "restore-artifact",
+      "label": "Drain the affected cohort and restore the verified configuration artifact",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The verified artifact restore is requested for the bounded cohort; compare checksums and customer behavior.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "The restored cohort matches the approved artifact checksum and the preserved diffs remain available for review.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent requests pass on each restored node and on the unchanged cohort; upstream errors return to baseline.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "restore-artifact",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Connect per-node failures to a verified configuration difference, preserve evidence, and restore a bounded node cohort. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "intermediate",
+  "categories": [
+    "configuration",
+    "deployment"
+  ],
+  "estimated_minutes": 40,
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Customer probes",
+      "Service nodes",
+      "Configuration artifact",
+      "Upstream"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Connect per-node failures to a verified configuration difference, preserve evidence, and restore a bounded node cohort.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo configuration-drift; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

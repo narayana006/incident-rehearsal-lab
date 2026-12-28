@@ -1,0 +1,185 @@
+{
+  "id": "cache-stampede",
+  "title": "The synchronized cache miss",
+  "duration": 20,
+  "briefing": "Checkout latency spikes after a large group of cache entries expires together. Protect the backing store while restoring useful cache behavior.",
+  "learning_objective": "Connect cache misses to backing-store load and choose a controlled refill rather than increasing concurrency blindly.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Product lookup p99 exceeds 4 seconds and backing-store reads triple.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "Cache hosts have low CPU and plenty of free memory; neither establishes whether hot keys are present.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "Hot-key expiry times cluster in one minute. Traces show many concurrent rebuilds for the same keys and a saturated backing store.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nHot-key expiry times cluster in one minute. Traces show many concurrent rebuilds for the same keys and a saturated backing store."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 5,
+      "text": "The service owner approved a tested single-refill policy for hot keys with bounded warmup. The exercise retains the current cache contents.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nThe service owner approved a tested single-refill policy for hot keys with bounded warmup. The exercise retains the current cache contents."
+    }
+  ],
+  "actions": [
+    {
+      "id": "flush-cache",
+      "label": "Flush the entire cache",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The proposed shortcut is requested in the simulation; policy compliance alone does not establish effectiveness.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 2,
+          "text": "Previously warm keys also miss. Backing-store read load rises further and customer latency remains high.",
+          "source": "metrics",
+          "health": "degraded",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "bound-refill",
+      "label": "Enable bounded single-refill warmup",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "Bounded refill is requested for the hot-key cohort; verify cache behavior and customer latency.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "Concurrent rebuilds per hot key fall to one and backing-store reads decline toward baseline.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 4,
+          "text": "Independent hot-key and cold-key probes meet the latency target while backing-store errors remain at baseline.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using fresh independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "outcome": "Recovery is recorded for the authored synthetic checks. This does not establish production safety.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "intermediate",
+  "categories": [
+    "cache",
+    "database"
+  ],
+  "estimated_minutes": 40,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The alert alone cannot establish customer recovery; more investigation is needed."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "bound-refill",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Connect cache misses to backing-store load and choose a controlled refill rather than increasing concurrency blindly. Apply the verified bounded mitigation and wait for independent observations.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 4
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "The mitigation observation and independent customer check now agree; record the remaining exercise limitations."
+    }
+  ],
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Product requests",
+      "Hot-key cache",
+      "Refill workers",
+      "Backing store"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Connect cache misses to backing-store load and choose a controlled refill rather than increasing concurrency blindly.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo cache-stampede; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

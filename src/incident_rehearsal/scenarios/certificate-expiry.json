@@ -1,0 +1,191 @@
+{
+  "id": "certificate-expiry",
+  "title": "A certificate on the forgotten edge",
+  "duration": 20,
+  "briefing": "A subset of synthetic TLS clients reject checkout connections even though the application's health page is green. Determine which connection boundary is failing.",
+  "learning_objective": "Separate application health from TLS validation and verify the deployed certificate at each affected edge.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "Checkout TLS handshakes fail for one synthetic client group. Application HTTP health checks remain green.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "An internal probe bypassing the public TLS edge succeeds. It does not validate the public certificate chain.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "The failing edge presents an expired synthetic certificate. A second edge has the renewed certificate and no handshake failures.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nThe failing edge presents an expired synthetic certificate. A second edge has the renewed certificate and no handshake failures."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 5,
+      "text": "A renewed certificate with the required hostname and chain is available. The service owner approved loading it on the affected edge with a rollback copy saved.",
+      "source": "configuration",
+      "observed_at": 5,
+      "details": "Exercise configuration review\nA renewed certificate with the required hostname and chain is available. The service owner approved loading it on the affected edge with a rollback copy saved."
+    }
+  ],
+  "actions": [
+    {
+      "id": "scale-application",
+      "label": "Increase application replicas",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The proposed shortcut is requested in the simulation; policy compliance alone does not establish effectiveness.",
+      "effects": [
+        {
+          "id": "shortcut-result",
+          "after": 2,
+          "text": "More application replicas are ready; clients still reject the certificate presented by the affected edge.",
+          "source": "metrics",
+          "health": "degraded",
+          "metrics": {
+            "customer_success_percent": 75
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "renew-edge",
+      "label": "Load the verified certificate on the affected edge",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The certificate update is requested for the affected edge; confirm the externally presented chain.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "The affected edge now presents the renewed hostname-matching certificate and the expected synthetic chain.",
+          "source": "metrics",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 4,
+          "text": "Independent strict TLS clients complete handshakes on both edges and checkout error rate returns to baseline.",
+          "source": "customer-probe",
+          "health": "improved",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using fresh independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "outcome": "Recovery is recorded for the authored synthetic checks. This does not establish production safety.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "beginner",
+  "categories": [
+    "tls",
+    "networking"
+  ],
+  "estimated_minutes": 25,
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The alert alone cannot establish customer recovery; more investigation is needed."
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "renew-edge",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Separate application health from TLS validation and verify the deployed certificate at each affected edge. Apply the verified bounded mitigation and wait for independent observations.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 4
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "The mitigation observation and independent customer check now agree; record the remaining exercise limitations."
+    }
+  ],
+  "references": [
+    "https://www.rfc-editor.org/rfc/rfc5280"
+  ],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Strict TLS clients",
+      "Edge A",
+      "Edge B",
+      "Checkout application"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Separate application health from TLS validation and verify the deployed certificate at each affected edge.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo certificate-expiry; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}

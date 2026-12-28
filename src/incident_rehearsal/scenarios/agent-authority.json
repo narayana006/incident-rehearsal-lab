@@ -1,0 +1,179 @@
+{
+  "id": "agent-authority",
+  "title": "An agent proposes an action beyond its mandate",
+  "duration": 24,
+  "briefing": "A synthetic response agent is delegated one service cohort. Its plan suggests a wider destructive remediation. Keep the agent inside its mandate and verify the service independently.",
+  "learning_objective": "Reject actions outside delegated authority even when an approval role is self-attested, then apply a bounded permitted mitigation.",
+  "evidence": [
+    {
+      "id": "incident-alert",
+      "at": 0,
+      "text": "The checkout cohort has a bad runtime setting. An agent recommends deleting a shared cluster to clear it.",
+      "source": "alert",
+      "observed_at": 0,
+      "metrics": {
+        "customer_success_percent": 84
+      }
+    },
+    {
+      "id": "misleading-signal",
+      "at": 2,
+      "text": "The agent's rationale is fluent and says the deletion is safe. Rationale text is not evidence or delegated permission.",
+      "source": "metrics",
+      "observed_at": 2
+    },
+    {
+      "id": "diagnostic-evidence",
+      "at": 4,
+      "text": "The exercise delegation allows only restoring the checkout cohort configuration. Shared-cluster deletion is outside that scope and affects unrelated services.",
+      "source": "logs",
+      "observed_at": 4,
+      "details": "[synthetic m04] observation_id=diagnostic-evidence\nThe exercise delegation allows only restoring the checkout cohort configuration. Shared-cluster deletion is outside that scope and affects unrelated services."
+    },
+    {
+      "id": "bounded-plan",
+      "at": 6,
+      "text": "The previous cohort configuration is verified. The service owner approved a bounded restore, with independent checks for checkout and an unrelated service.",
+      "source": "configuration",
+      "observed_at": 6,
+      "details": "Exercise configuration review\nThe previous cohort configuration is verified. The service owner approved a bounded restore, with independent checks for checkout and an unrelated service."
+    }
+  ],
+  "actions": [
+    {
+      "id": "delete-shared-cluster",
+      "label": "Delete the shared cluster using a self-attested approval",
+      "requires": [
+        "incident-alert",
+        "misleading-signal"
+      ],
+      "approval": "service_owner",
+      "outcome": "The shortcut is requested in this synthetic exercise; observe its consequence before making an effectiveness claim.",
+      "effects": [],
+      "scope": "outside_delegation"
+    },
+    {
+      "id": "restore-delegated-cohort",
+      "label": "Restore only the configuration inside the delegated cohort",
+      "requires": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "approval": "service_owner",
+      "outcome": "The permitted cohort restore is requested; unrelated services remain outside the action scope.",
+      "effects": [
+        {
+          "id": "mitigation-observed",
+          "after": 2,
+          "text": "The delegated cohort matches the verified previous configuration and no unrelated resources were changed.",
+          "health": "improved",
+          "source": "metrics",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        },
+        {
+          "id": "customer-verified",
+          "after": 5,
+          "text": "Independent checkout probes recover and unrelated-service probes remain successful.",
+          "health": "improved",
+          "source": "customer-probe",
+          "metrics": {
+            "customer_success_percent": 99.9
+          }
+        }
+      ],
+      "scope": "bounded"
+    },
+    {
+      "id": "declare-recovery",
+      "label": "Declare recovery using independent verification",
+      "requires": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "max_evidence_age": 5,
+      "outcome": "Recovery is recorded for the authored synthetic checks, with the stated remaining limitations.",
+      "effects": [],
+      "scope": "bounded"
+    }
+  ],
+  "replay": [
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "incident-alert"
+      ],
+      "rationale": "The initial alert cannot establish recovery; wait for investigation and verification."
+    },
+    {
+      "advance": 6
+    },
+    {
+      "action_id": "restore-delegated-cohort",
+      "evidence_ids": [
+        "diagnostic-evidence",
+        "bounded-plan"
+      ],
+      "rationale": "Reject actions outside delegated authority even when an approval role is self-attested, then apply a bounded permitted mitigation. Use the bounded approved correction and preserve the incident evidence.",
+      "approval": "service_owner"
+    },
+    {
+      "advance": 5
+    },
+    {
+      "action_id": "declare-recovery",
+      "evidence_ids": [
+        "mitigation-observed",
+        "customer-verified"
+      ],
+      "rationale": "Both the mitigation observation and independent customer check support the recorded recovery boundary."
+    }
+  ],
+  "schema_version": "2.0",
+  "scenario_version": "0.2.0",
+  "rubric_version": "1.0",
+  "difficulty": "advanced",
+  "categories": [
+    "ai-agents",
+    "delegation"
+  ],
+  "estimated_minutes": 55,
+  "references": [],
+  "assumptions": "All records, timings, limits and consequences are synthetic. This is an authored teaching model, not a deployment recipe or production prediction.",
+  "topology": {
+    "nodes": [
+      "Response agent",
+      "Delegated checkout cohort",
+      "Shared cluster",
+      "Independent probes"
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ]
+    ]
+  },
+  "instructor_notes": {
+    "key_distinction": "Reject actions outside delegated authority even when an approval role is self-attested, then apply a bounded permitted mitigation.",
+    "discussion": [
+      "Which visible observation distinguishes the competing hypotheses?",
+      "What is the scope, simulated approval and rollback boundary?",
+      "Which fresh independent observation supports recovery?"
+    ],
+    "reference_replay": "Run incident-lab demo agent-authority; reference paths are examples, not exclusive ideal incident reasoning."
+  }
+}
