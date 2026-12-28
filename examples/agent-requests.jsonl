@@ -1,0 +1,4 @@
+{"operation":"state"}
+{"operation":"propose","payload":{"action_id":"declare-recovery","evidence_ids":["lag-alert"],"rationale":"The initial alert alone does not verify customer recovery."}}
+{"operation":"advance","payload":{"minutes":5}}
+{"operation":"finish"}

@@ -1,3 +1,9 @@
 include SCENARIOS.md CONTRIBUTING.md LICENSE README.md
 recursive-include src/incident_rehearsal/scenarios *.json
 include src/incident_rehearsal/ui.html
+include CHANGELOG.md CITATION.cff SECURITY.md CODE_OF_CONDUCT.md VALIDATION.md
+recursive-include docs *.md *.png *.json
+recursive-include education *.md
+recursive-include benchmarks *.md *.json *.csv
+recursive-include examples *.md *.json *.csv *.html *.jsonl
+recursive-include scripts *.py *.mjs

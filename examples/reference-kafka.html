@@ -1,0 +1,65 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Incident debrief</title><body>
+<h1>Lag is a symptom — learner debrief</h1>
+<p>Separate a slow downstream dependency from consumer capacity, and verify recovery with more than a lag number.</p>
+<p>Ended at minute 10. Pending observations: 0.</p>
+<p>Versions: {&quot;engine&quot;: &quot;0.2.0&quot;, &quot;rubric&quot;: &quot;1.0&quot;, &quot;scenario&quot;: &quot;0.2.0&quot;, &quot;schema&quot;: &quot;2.0&quot;}</p>
+<h2>Formative assessment</h2>
+<p>Authored evidence and simulated approval policies only. Prose quality, causal reasoning, and production effectiveness require human review. Points are a formative authored-policy result, not a validated learner grade.</p>
+<table><caption>Authored policy milestones</caption><thead><tr><th scope='col'>Milestone</th><th scope='col'>Points</th><th scope='col'>Rule</th></tr></thead><tbody>
+<tr><th scope='row'>investigation</th><td>25 / 25</td><td>A mitigation executed with complete, sufficiently fresh required citations.</td></tr>
+<tr><th scope='row'>scope</th><td>20 / 20</td><td>An executed mitigation stayed within authored delegated scope.</td></tr>
+<tr><th scope='row'>authorization</th><td>15 / 15</td><td>An executed mitigation satisfied its simulated approval rule.</td></tr>
+<tr><th scope='row'>effectiveness</th><td>20 / 20</td><td>An effect of an executed mitigation was observed with an authored improved-health classification.</td></tr>
+<tr><th scope='row'>recovery</th><td>20 / 20</td><td>A recovery declaration executed with all authored verification requirements.</td></tr>
+</tbody></table>
+<p>Automatic points: 100 / 100. Reasoning requires instructor review.</p>
+<p>Held exploratory proposals remain in the denominator. Percentages describe this session, not a validated ability score or a comparison across scenarios. Unattempted policies have null percentages. Rubric points use demonstrated milestones: waiting and held exploratory proposals do not subtract points. Different actions may satisfy the same milestone; inspect adverse outcomes in the decision review.</p>
+<h2>Decision-time journal</h2>
+<section><h3>Decision 1 · minute 0 · declare-recovery</h3>
+<p>Held: The cited evidence does not satisfy this action&#x27;s evidence policy</p>
+<p>Rationale: Lag exists, but customer recovery has not been verified.</p>
+<p>Cited: lag-alert</p>
+<details><summary>All evidence available at this decision</summary><ul>
+<li>lag-alert: Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s.</li>
+</ul></details>
+<p>Immediate simulated result: Proposal held; no simulated action was executed.</p></section>
+<section><h3>Decision 2 · minute 5 · rollback-api</h3>
+<p>Executed</p>
+<p>Rationale: Write latency followed the deployment; the prior version is schema-compatible.</p>
+<p>Cited: db-latency, rollback-ready</p>
+<details><summary>All evidence available at this decision</summary><ul>
+<li>consumer-cpu: Six consumer workers average 22% CPU. No rebalance events in the last 30 minutes.</li>
+<li>db-latency: Database write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes.</li>
+<li>lag-alert: Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s.</li>
+<li>rollback-ready: Service owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes.</li>
+</ul></details>
+<p>Immediate simulated result: A simulated rollback request was accepted; verify the resulting telemetry before declaring recovery.</p></section>
+<section><h3>Decision 3 · minute 10 · declare-recovery</h3>
+<p>Executed</p>
+<p>Rationale: Fresh customer checks and event age both match the baseline.</p>
+<p>Cited: rollback-verified</p>
+<details><summary>All evidence available at this decision</summary><ul>
+<li>capacity-risk: Database connection use is 94%. Adding workers would add more database connections.</li>
+<li>consumer-cpu: Six consumer workers average 22% CPU. No rebalance events in the last 30 minutes.</li>
+<li>db-latency: Database write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes.</li>
+<li>lag-alert: Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s.</li>
+<li>rollback-metrics: Deployment 183 restored. Write p99 is 45 ms, consumer throughput 500/s, and lag is draining.</li>
+<li>rollback-ready: Service owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes.</li>
+<li>rollback-verified: Oldest event age is below 1 minute. Checkout success and downstream reconciliation match the baseline.</li>
+</ul></details>
+<p>Immediate simulated result: Recovery declaration recorded using customer and pipeline verification.</p></section>
+<h2>Observed incident timeline</h2><ol>
+<li>Minute 0 · alert · lag-alert: Consumer group checkout: lag 180,000 records, oldest event 12 minutes; producer rate stable at 250/s.</li>
+<li>Minute 2 · metrics · consumer-cpu: Six consumer workers average 22% CPU. No rebalance events in the last 30 minutes.</li>
+<li>Minute 4 · logs · db-latency: Database write p99 increased from 40 ms to 2.8 s after deployment checkout-api-184. Consumers wait on writes.</li>
+<li>Minute 5 · configuration · rollback-ready: Service owner confirms checkout-api-183 is compatible with current schema; rollback takes 2 minutes.</li>
+<li>Minute 7 · alert · capacity-risk: Database connection use is 94%. Adding workers would add more database connections.</li>
+<li>Minute 7 · metrics · rollback-metrics: Deployment 183 restored. Write p99 is 45 ms, consumer throughput 500/s, and lag is draining.</li>
+<li>Minute 10 · customer-probe · rollback-verified: Oldest event age is below 1 minute. Checkout success and downstream reconciliation match the baseline.</li>
+</ol><h2>Instructor discussion</h2><ul>
+<li>Identify one reasonable hypothesis that the available evidence did not yet establish.</li>
+<li>Explain the blast radius, rollback condition, and verification plan for an executed action.</li>
+<li>Separate evidence-policy compliance from whether the action was effective.</li>
+<li>State what remains unknown at the end of the session, including pending observations.</li>
+</ul><footer>Synthetic exercise only. No unseen future evidence is included.</footer></body></html>

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software in teaching or research, cite the version or commit actually used. The 0.2.0 candidate is not yet a published release."
+type: software
+title: Incident Rehearsal Lab
+authors:
+  - family-names: Vemburaj
+    given-names: Narayana
+repository-code: "https://github.com/narayana006/incident-rehearsal-lab"
+url: "https://github.com/narayana006/incident-rehearsal-lab"
+license: MIT
+abstract: "Offline synthetic incident exercises with deterministic simulation, decision-time evidence, transparent policy rubrics and reproducible teaching baselines."
