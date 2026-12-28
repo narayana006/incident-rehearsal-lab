@@ -17,7 +17,7 @@ The Python engine remains standard-library-only. No real commands or infrastruct
 
 ## Remaining review and risks
 
-Subject-matter and independent instructor review is still needed. Rubric weights have not been educationally validated; scores can coexist with harmful decisions and reasoning remains human-reviewed. The dependency check is not a complete temporal planner. Checkpoints are not tamperproof. Local amd64 container execution was emulated; native runners remain a pre-publication gate. Automated accessibility scans are not full conformance testing. The static demo and 0.2 artifacts are prepared locally; no new release, public container, DOI, institutional use or endorsement is claimed.
+Subject-matter and independent instructor review is still needed. Rubric weights have not been educationally validated; scores can coexist with harmful decisions and reasoning remains human-reviewed. The dependency check is not a complete temporal planner. Checkpoints are not tamperproof. Local amd64 execution was emulated; the subsequent verification-only GitHub workflow passed on both native amd64 and arm64 runners, with publishing skipped. Automated accessibility scans are not full conformance testing. The static demo and 0.2 artifacts are prepared locally; no new release, public container, DOI, institutional use or endorsement is claimed.
 
 ## Complete changed-file inventory
 
