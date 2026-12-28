@@ -22,6 +22,7 @@ Subject-matter and independent instructor review is still needed. Rubric weights
 ## Complete changed-file inventory
 
 - `.dockerignore`
+- `.gitattributes`
 - `.github/workflows/ci.yml`
 - `.github/workflows/container-release.yml`
 - `.github/workflows/demo-pages.yml`
