@@ -40,16 +40,8 @@ jobs:
         run: |
           docker build --build-arg REVISION="$GITHUB_SHA" --tag rehearsal:test .
           docker run --rm --read-only --network none --cap-drop ALL rehearsal:test list
-          for scenario in kafka-lag capacity-quota stale-recovery; do
-            docker run --rm --read-only --network none --cap-drop ALL rehearsal:test demo "$scenario" > "$scenario.json"
-          done
-          python - <<'PY'
-          import json
-          for name in ("kafka-lag", "capacity-quota", "stale-recovery"):
-              with open(name + ".json") as stream:
-                  result = json.load(stream)
-              assert result["scenario_id"] == name and result["summary"]["proposals"] > 0
-          PY
+          docker run --rm --read-only --network none --cap-drop ALL rehearsal:test evaluate
+          docker run --rm -i --read-only --network none --cap-drop ALL --entrypoint python rehearsal:test - < scripts/smoke_all.py
           test "$(docker image inspect --format '{{.Config.User}}' rehearsal:test)" = 10001
 
   publish:

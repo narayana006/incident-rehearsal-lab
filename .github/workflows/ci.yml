@@ -15,6 +15,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e '.[dev]'
       - run: python -m pytest -q
+      - run: incident-lab evaluate
+      - run: incident-lab benchmark --output /tmp/rehearsal-benchmark.json
   wheel-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -27,8 +29,43 @@ jobs:
       - run: |
           python -m venv /tmp/incident-wheel
           /tmp/incident-wheel/bin/pip install dist/*.whl
+          cp scripts/smoke_all.py /tmp/rehearsal-smoke.py
           cd /tmp
           /tmp/incident-wheel/bin/incident-lab list
-          /tmp/incident-wheel/bin/incident-lab demo kafka-lag --output /tmp/kafka-debrief.json
-          /tmp/incident-wheel/bin/incident-lab demo capacity-quota --output /tmp/capacity-debrief.json
-          /tmp/incident-wheel/bin/incident-lab demo stale-recovery --output /tmp/stale-debrief.json
+          /tmp/incident-wheel/bin/python /tmp/rehearsal-smoke.py
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install .
+      - run: python scripts/build_demo.py
+      - run: npm install --prefix /tmp/rehearsal-browser playwright @axe-core/playwright
+      - run: /tmp/rehearsal-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser flow and accessibility scan
+        env:
+          PLAYWRIGHT_MODULE: /tmp/rehearsal-browser/node_modules/playwright
+          AXE_MODULE: /tmp/rehearsal-browser/node_modules/@axe-core/playwright
+          REHEARSAL_URL: http://127.0.0.1:8765
+        run: |
+          incident-lab serve --port 8765 > /tmp/rehearsal-browser-server.log 2>&1 &
+          rehearsal_server_pid=$!
+          trap 'kill "$rehearsal_server_pid"' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for attempt in range(50):
+              try:
+                  urllib.request.urlopen('http://127.0.0.1:8765/api/state', timeout=1).close()
+                  break
+              except OSError:
+                  time.sleep(0.1)
+          else:
+              raise SystemExit('Local browser server failed to start')
+          PY
+          node scripts/browser_smoke.mjs
